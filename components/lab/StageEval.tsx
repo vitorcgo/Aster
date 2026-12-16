@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { animate, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { lectureLabel } from "@/lib/aster";
+import { materialLabel } from "@/lib/aster";
 import { labGet } from "@/lib/lab";
 import type { RQuery } from "./StageReranker";
 
@@ -71,7 +71,8 @@ export function StageEval({ neural, relevance, deep = false }: { neural: ((query
   useEffect(() => { labGet<Evaluation>("/api/lab/evaluation").then(setData).catch((problem: Error) => setError(problem.message)); }, []);
 
   if (error) return <p className="sheet-error">{error}</p>;
-  if (!data) return <p className="lab-note">Fazendo as 26 perguntas de teste para a busca do Aster.</p>;
+  if (!data) return <p className="lab-note">Tirando perguntas de teste dos seus materiais e medindo a busca do Aster.</p>;
+  if (!data.results.length) return <p className="lab-note">Seus materiais ainda têm poucas páginas com título e texto para tirar perguntas de teste. Envie mais arquivos para medir a busca.</p>;
 
   const neuralRanks = neural && relevance ? relevance.map((query) => neural(query)) : null;
   const useNetwork = mode === "rede" && !!neuralRanks;
@@ -85,7 +86,7 @@ export function StageEval({ neural, relevance, deep = false }: { neural: ((query
   return (
     <div className="stage-grid score">
       {deep && <p className="score-lead">
-        Fizemos <b>{total} perguntas</b> em que já sabíamos a página certa da aula. Para cada uma, conferimos <b>em que posição</b> a busca colocou essa página.
+        Tiramos <b>{total} perguntas</b> das suas próprias páginas, então já sabíamos a página certa de cada uma. Para cada uma, conferimos <b>em que posição</b> a busca colocou essa página.
       </p>}
 
       <div className="score-switch" role="radiogroup" aria-label="Quem ordena as páginas">
@@ -127,9 +128,9 @@ export function StageEval({ neural, relevance, deep = false }: { neural: ((query
         </ol>
         <motion.div key={`${picked}-${mode}`} className="score-detail" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
           <span className={`score-pill ${tone(currentRank)}`}>{currentRank ? `${currentRank}º lugar` : "não achou"}</span>
-          <p>{current.q}<small>{current.origin === "simulado" ? "pergunta do simulado" : "conceito que o próprio Aster usa"}</small></p>
+          <p>{current.q}<small>{current.origin === "titulo" ? "pergunta feita a partir do título da página" : "palavras mais raras de uma frase da página, sem o título"}</small></p>
           <Link className="chip chip-aula" href={`/?source=${current.expected.document_id}&page=${current.expected.page}&q=${encodeURIComponent(current.q)}`}>
-            Página certa: {lectureLabel(current.expected.document_id, current.expected.page)}
+            Página certa: {materialLabel(current.expected.document_id, current.expected.page)}
           </Link>
         </motion.div>
       </section>
@@ -139,8 +140,8 @@ export function StageEval({ neural, relevance, deep = false }: { neural: ((query
       <details className="score-terms">
         <summary>Os nomes técnicos destes números</summary>
         <div className="formula-card two">
-          <div><span>Recall@k (Aula 2, p. 32)</span><code>VP ÷ (VP + FN)</code><p className="lab-note">É o que os anéis mostram: das perguntas, em quantas a página certa apareceu entre as k primeiras. Busca por palavras: @1 {Math.round(m["recall@1"] * 100)}%, @3 {Math.round(m["recall@3"] * 100)}%, @6 {Math.round(m["recall@6"] * 100)}%.</p></div>
-          <div><span>Precisão@k (Aula 2, p. 31)</span><code>VP ÷ (VP + FP)</code><p className="lab-note">Das k páginas trazidas, quantas eram certas. Cai quando olhamos mais páginas, o trade-off da p. 33. @3: {Math.round(m["precision@3"] * 100)}%.</p></div>
+          <div><span>Recall@k</span><code>VP ÷ (VP + FN)</code><p className="lab-note">É o que os anéis mostram: das perguntas, em quantas a página certa apareceu entre as k primeiras. Busca por palavras: @1 {Math.round(m["recall@1"] * 100)}%, @3 {Math.round(m["recall@3"] * 100)}%, @6 {Math.round(m["recall@6"] * 100)}%.</p></div>
+          <div><span>Precisão@k</span><code>VP ÷ (VP + FP)</code><p className="lab-note">Das k páginas trazidas, quantas eram certas. Cai quando olhamos mais páginas: é o trade-off entre precisão e recall. @3: {Math.round(m["precision@3"] * 100)}%.</p></div>
         </div>
         <p className="lab-note">MRR {m.mrr.toFixed(2).replace(".", ",")}: a média de 1 ÷ posição. Vale 1 se tudo viesse em 1º lugar.</p>
       </details>

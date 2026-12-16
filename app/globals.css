@@ -167,6 +167,7 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 }
 .hero-lede { margin-top: 14px; max-width: 34em; font-size: clamp(16px, 1.5vw, 19px); line-height: 1.5; color: var(--on-sky-2); text-shadow: 0 2px 14px rgba(2, 20, 60, 0.5); text-wrap: pretty; }
 .hero .composer { margin-top: 28px; width: 100%; }
+.hero-upload { margin-top: 28px; width: 100%; }
 
 .suggestions { margin-top: 18px; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .suggestion {
@@ -195,6 +196,15 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
   transition: transform 150ms var(--ease-out), background-color 160ms ease, color 160ms ease;
 }
 .composer-dock .send-button { width: 40px; height: 40px; border-radius: 11px; }
+.web-toggle {
+  flex: none; align-self: flex-end; display: inline-flex; align-items: center; gap: 6px; height: 34px; margin-bottom: 6px; padding: 0 11px;
+  border-radius: 999px; border: 1px solid var(--glass-line, rgba(255, 255, 255, 0.14)); color: var(--on-sky-3); font-size: 13px; font-weight: 600; white-space: nowrap;
+  transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease;
+}
+.composer-dock .web-toggle { height: 30px; margin-bottom: 5px; padding: 0 9px; font-size: 12px; }
+.web-toggle.is-on { color: var(--lime); border-color: var(--lime-line); background: rgba(213, 255, 110, 0.08); }
+.web-toggle:hover { color: var(--on-sky); }
+.web-toggle:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
 .send-button:hover:not(:disabled) { background: #e4ff9c; }
 .send-button:active:not(:disabled) { transform: scale(0.94); }
 .send-button:disabled { background: var(--glass-tint-2); color: var(--on-sky-3); }
@@ -1263,11 +1273,6 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .quiz-setup-panel .scope-card strong { padding-right: 28px; }
 .scope-check { position: absolute; top: 14px; right: 14px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; border: 1.5px solid var(--glass-line); color: transparent; transition: background-color 180ms var(--ease-out), border-color 180ms var(--ease-out), color 180ms var(--ease-out), transform 180ms var(--ease-out); }
 .scope-card.is-on .scope-check { background: var(--lime); border-color: var(--lime); color: var(--lime-ink); transform: scale(1.06); }
-.lecture-dots { margin-top: auto; padding-top: 10px; display: flex; flex-wrap: wrap; gap: 4px; }
-.lecture-dots i { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 7px; font-family: var(--font-mono); font-style: normal; font-size: 11px; font-weight: 600; transition: background-color 220ms ease, color 220ms ease, opacity 220ms ease; }
-.lecture-dots i.is-main { background: rgba(213, 255, 110, 0.9); color: var(--lime-ink); }
-.lecture-dots i.is-review { background: rgba(255, 255, 255, 0.1); color: var(--on-sky-3); }
-.scope-card:not(.is-on) .lecture-dots i.is-main { background: rgba(213, 255, 110, 0.36); color: var(--on-sky); }
 
 .setup-ticket { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 26px 24px 22px; background: rgba(2, 14, 44, 0.46); border-left: 1px dashed var(--glass-line); }
 .setup-ticket::before, .setup-ticket::after { content: ""; position: absolute; left: -9px; width: 18px; height: 18px; border-radius: 50%; background: #0b2f96; box-shadow: inset 0 0 0 1px var(--glass-line-soft); }
@@ -1654,8 +1659,6 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .exam-pick:hover { border-color: var(--lime-line); }
 .exam-pick[aria-checked="true"] { border-color: var(--lime); box-shadow: inset 0 0 0 4px var(--lime-ink), inset 0 0 0 10px var(--lime); }
 
-.scope-cards.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-@media (max-width: 1040px) { .scope-cards.is-three { grid-template-columns: 1fr; } }
 .scope-files { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .scope-files i { max-width: 100%; padding: 2px 7px; border-radius: 6px; font-style: normal; font-size: 11.5px; color: var(--roof-light); background: var(--roof-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scope-card:has(input:disabled) { cursor: pointer; border-style: dashed; }
@@ -1701,3 +1704,9 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .path-steps small i { font-style: normal; color: var(--lime); padding: 0 2px; }
 .path-steps .path-how { color: var(--on-sky-3); }
 .path-steps code { font-family: var(--font-mono); font-size: 12px; color: var(--lime); }
+
+.sheet-count { font-weight: 500; color: var(--on-sky-3); margin-left: 6px; font-size: 0.85em; }
+.exam-pick.is-check { border-radius: 6px; }
+.source-picker { margin-top: 12px; }
+.lab-empty { display: grid; gap: 16px; max-width: 620px; margin: 24px 0; }
+.lab-empty p { color: var(--on-sky-2, var(--on-sky)); line-height: 1.5; }

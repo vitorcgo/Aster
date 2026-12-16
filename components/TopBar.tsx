@@ -86,7 +86,7 @@ export function TopBar({ current, mood = "idle", onHome }: { current: "/" | "/si
         {health && health !== "offline" && (
           <button type="button" className="status-chip status-count status-materials" onClick={() => setMaterialsOpen(true)} aria-haspopup="dialog" title="Enviar e ver seus PDFs e slides">
             <Icon name="book" size={14} />
-            <span>{health.materials - (health.uploads ?? 0)} aulas{health.uploads ? ` + ${health.uploads} ${health.uploads === 1 ? "seu" : "seus"}` : ""}</span>
+            <span>{health.materials ? `${health.materials} ${health.materials === 1 ? "material" : "materiais"}` : "Enviar materiais"}</span>
             <Icon name="plus" size={13} strokeWidth={2.4} />
           </button>
         )}

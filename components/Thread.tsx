@@ -5,8 +5,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { Icon } from "./Icon";
 import { Mascot } from "./Mascot";
 import Link from "next/link";
-import { faviconUrl, lectureLabel, siteName, type Source, type TraceNode, type Turn } from "@/lib/aster";
-import { stageForPage } from "@/lib/lab";
+import { faviconUrl, materialLabel, siteName, type Source, type TraceNode, type Turn } from "@/lib/aster";
 import { fly } from "@/lib/motion";
 
 type Segment = { text: string; bold: boolean };
@@ -61,7 +60,7 @@ export function SourceChip({ source, onOpen, index }: { source: Source; onOpen: 
     <span className="chip-wrap">
       <button type="button" className={`chip chip-${source.kind}`} onClick={() => onOpen(source)} data-cursor={`chip-${source.id}`}>
         {source.kind === "aula" ? <Icon name="page" size={14} /> : <img src={faviconUrl(source.domain)} alt="" width="14" height="14" />}
-        <span>{source.kind === "aula" ? lectureLabel(source.document_id, source.page) : siteName(source.domain)}</span>
+        <span>{source.kind === "aula" ? materialLabel(source.document_id, source.page) : siteName(source.domain)}</span>
         {index !== undefined && <span className="chip-n">{index}</span>}
       </button>
       <span className="chip-peek" role="tooltip">
@@ -106,7 +105,7 @@ function plainAnswer(turn: Turn) {
     const marks = [...new Set(block.citation_ids.map((id) => numbered.get(id)).filter(Boolean))].map((n) => `[${n}]`).join("");
     return `${block.text.replace(/\*\*(.+?)\*\*/g, "$1")} ${marks}`.trim();
   }).join("\n\n");
-  const sources = turn.sources.map((source, index) => `[${index + 1}] ${source.kind === "aula" ? `${lectureLabel(source.document_id, source.page)}: ${source.title}` : `${source.title} (${source.url})`}`).join("\n");
+  const sources = turn.sources.map((source, index) => `[${index + 1}] ${source.kind === "aula" ? `${materialLabel(source.document_id, source.page)}: ${source.title}` : `${source.title} (${source.url})`}`).join("\n");
   return `Pergunta: ${turn.question}\n\n${body}${sources ? `\n\nFontes:\n${sources}` : ""}`;
 }
 
@@ -188,7 +187,7 @@ function SourceList({ turn, onOpen }: { turn: Turn; onOpen: (source: Source) => 
               <span className="source-n">{index + 1}</span>
               {source.kind === "aula" ? <Icon name="page" size={15} /> : <img src={faviconUrl(source.domain)} alt="" width="15" height="15" />}
               <span className="source-text">
-                <strong>{source.kind === "aula" ? lectureLabel(source.document_id, source.page) : siteName(source.domain)}</strong>
+                <strong>{source.kind === "aula" ? materialLabel(source.document_id, source.page) : siteName(source.domain)}</strong>
                 <small>{source.kind === "aula" ? source.quote : source.title}</small>
               </span>
             </button>
@@ -208,7 +207,7 @@ function TurnAnswer({ turn, revealing, onRevealDone, onOpenSource, onShowTrace, 
   const wasRevealing = useRef(revealing);
   if (revealing) wasRevealing.current = true;
 
-  // A fonte que o cursor marcou no slide é a primeira das aulas (ou da web). Quando o parágrafo que a cita
+  // A fonte que o cursor marcou na página é a primeira dos materiais (ou da web). Quando o parágrafo que a cita
   // termina de ser escrito, o trecho marcado se solta da página e vira o chip da citação.
   const lead = turn.sources.find((source) => source.kind === "aula") ?? turn.sources[0];
   const leadBlock = lead ? blocks.findIndex((block) => block.citation_ids.includes(lead.id)) : -1;
@@ -261,7 +260,8 @@ function TurnAnswer({ turn, revealing, onRevealDone, onOpenSource, onShowTrace, 
   const lectureCount = turn.sources.filter((source) => source.kind === "aula").length;
   const webCount = turn.sources.length - lectureCount;
   const actions = turn.nodes.filter((node) => node.kind === "search" || node.kind === "read" || node.kind === "web").length;
-  const stage = turn.sources.map((source) => (source.kind === "aula" ? stageForPage(source.document_id, source.page) : null)).find(Boolean) ?? null;
+  // resposta com trechos dos materiais: o Laboratório mostra como a busca achou essas páginas
+  const stage = lectureCount > 0 ? { id: "busca", title: "Busca e ranking" } : null;
   let consumed = 0;
 
   return (
@@ -295,8 +295,8 @@ function TurnAnswer({ turn, revealing, onRevealDone, onOpenSource, onShowTrace, 
               {turn.usedFallback && <span className="badge">Modelo reserva</span>}
               {turn.remembered?.map((fact) => <span key={fact} className="badge badge-memory" title="Guardado na memória do Aster, neste navegador">Guardei: {fact}</span>)}
               {!!turn.masked?.length && <span className="badge" title="Esses dados foram trocados por marcadores antes de a pergunta sair deste computador">{`Ocultei ${listPt(turn.masked)} antes de enviar`}</span>}
-              {webCount > 0 && lectureCount === 0 && <span className="badge badge-web">Fora do material das aulas</span>}
-              {webCount > 0 && lectureCount > 0 && <span className="badge badge-web">Aulas e web</span>}
+              {webCount > 0 && lectureCount === 0 && <span className="badge badge-web">Fora dos seus materiais</span>}
+              {webCount > 0 && lectureCount > 0 && <span className="badge badge-web">Materiais e web</span>}
             </div>
             {stage && (
               <Link className="lab-link" href={`/laboratorio?etapa=${stage.id}&q=${encodeURIComponent(turn.question)}`} title={`${stage.title}: como o Aster faz isso`}>

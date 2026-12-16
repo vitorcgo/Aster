@@ -11,7 +11,6 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from api import main, security, uploads, visitor
-from api.eval_set import EVAL_SET
 
 router = APIRouter(prefix="/api/lab")
 
@@ -19,11 +18,50 @@ EMBED_MODEL = "gemini-embedding-001"
 CORRUPTED = set("őŐĄąŸŮŰŞŤÐłžś")
 
 
+EVAL_SIZE = 24
+
+
 def _lecture(doc: str, page: int) -> dict:
     return {"document_id": doc, "page": page}
 
 
-# ---------------------------------------------------------------- 1. ingestão (Aula 6, p. 33-34)
+def eval_set(limit: int = EVAL_SIZE) -> list[dict]:
+    """Perguntas de gabarito conhecido tiradas dos próprios materiais do aluno, para medir a busca nos arquivos dele.
+
+    Dois tipos, como numa prova: "titulo" pergunta pelo título de um slide ("O que é Revolução Francesa?") e
+    "trecho" usa só as palavras mais raras de uma frase da página, sem o título, que é o caso difícil. A página
+    certa é a de onde a pergunta saiu. Títulos repetidos em várias páginas ficam de fora (não haveria uma só certa).
+    """
+    lib = main.library()
+    headings: Counter[frozenset[str]] = Counter(frozenset(main.terms(text.heading)) for text in lib.pages.values())
+    # em quantas páginas cada termo aparece: os raros dizem o assunto de uma página
+    spread: Counter[str] = Counter()
+    for text in lib.pages.values():
+        spread.update(main.terms(f"{text.heading} {text.text}"))
+    by_page: dict[tuple[str, int], list] = {}
+    for item in lib.passages:
+        by_page.setdefault((item.document_id, item.page), []).append(item)
+    entries: list[dict] = []
+    for (doc, page), passages in sorted(by_page.items(), key=lambda pair: (pair[0][0], pair[0][1])):
+        text = lib.pages[(doc, page)]
+        title = main.terms(text.heading)
+        if 1 <= len(title) <= 6 and headings[frozenset(title)] == 1 and len(text.heading) <= 80:
+            entries.append({"q": f"O que o material diz sobre {text.heading.rstrip(':. ')}?", "doc": doc, "page": page, "origin": "titulo"})
+        longest = max(passages, key=lambda item: len(item.quote))
+        rare = sorted(main.terms(longest.quote) - title, key=lambda term: (spread[term], term))[:4]
+        if len(rare) >= 3:
+            words = [word for word in re.findall(r"[\wÀ-ÿ]+", longest.quote) if main.terms(word) & set(rare)]
+            phrase = " ".join(dict.fromkeys(word.lower() for word in words))
+            if phrase:
+                entries.append({"q": phrase, "doc": doc, "page": page, "origin": "trecho"})
+    if len(entries) <= limit:
+        return entries
+    # espalha pelo acervo inteiro, sempre as mesmas perguntas para o mesmo acervo
+    step = len(entries) / limit
+    return [entries[int(index * step)] for index in range(limit)]
+
+
+# ---------------------------------------------------------------- 1. ingestão
 
 @router.get("/overview")
 def overview():
@@ -38,6 +76,14 @@ def overview():
         "totals": {"documents": len(documents), "uploads": sum(1 for doc in documents if doc.get("upload")), "pages": len(lib.pages), "passages": len(lib.passages), "avg_chars": round(sum(lengths) / max(1, len(lengths)))},
         "rules": {"min_chars": 40, "max_chars": 600, "split": "frases dentro de cada bloco de texto do slide"},
     }
+
+
+@router.get("/sample")
+def sample():
+    """Uma pergunta de exemplo tirada dos materiais do aluno, para o Laboratório abrir já com algo para mostrar."""
+    entries = eval_set()
+    first = next((entry for entry in entries if entry["origin"] == "titulo"), entries[0] if entries else None)
+    return {"materials": len(main.library().documents), "question": first["q"] if first else ""}
 
 
 @router.get("/page")
@@ -61,7 +107,7 @@ def page_detail(doc: str, page: int = Query(ge=1)):
     }
 
 
-# ---------------------------------------------------------------- 2. PLN da pergunta (Aula 4, p. 6-9)
+# ---------------------------------------------------------------- 2. PLN da pergunta
 
 @router.get("/nlp")
 def nlp(q: str = Query(min_length=1, max_length=500)):
@@ -86,7 +132,7 @@ def nlp(q: str = Query(min_length=1, max_length=500)):
     }
 
 
-# ---------------------------------------------------------------- 3. busca e ranking (Aula 6, p. 24; Aula 4, p. 13-14)
+# ---------------------------------------------------------------- 3. busca e ranking
 
 @router.get("/search")
 def lab_search(q: str = Query(min_length=1, max_length=500), limit: int = Query(10, ge=1, le=25)):
@@ -113,7 +159,7 @@ def lab_search(q: str = Query(min_length=1, max_length=500), limit: int = Query(
     }
 
 
-# ---------------------------------------------------------------- 4. embeddings reais (Aula 6, p. 25-27 e 36)
+# ---------------------------------------------------------------- 4. embeddings reais
 
 class EmbedBody(BaseModel):
     q: str = Field(min_length=3, max_length=500)
@@ -199,7 +245,7 @@ def embeddings(body: EmbedBody, request: Request):
     return {"model": EMBED_MODEL, "dimensions": len(question), "question": {"x": round(coords[0][0], 4), "y": round(coords[0][1], 4)}, "candidates": candidates}
 
 
-# ---------------------------------------------------------------- 5. dados reais para o reranker neural (Aula 3; Aula 10, p. 22)
+# ---------------------------------------------------------------- 5. dados reais para o reranker neural
 
 def _features(row: main.Scored, wanted: set[str]) -> list[float]:
     total = max(1, len(wanted))
@@ -208,14 +254,9 @@ def _features(row: main.Scored, wanted: set[str]) -> list[float]:
 
 @router.get("/relevance")
 def relevance(candidates: int = Query(15, ge=5, le=30)):
-    # as perguntas de avaliação são sobre as aulas: os arquivos do aluno ficam de fora, para o placar não mudar
-    with uploads.use_space(None):
-        return _relevance(candidates)
-
-
-def _relevance(candidates: int):
+    """Dados de treino do reranker: as perguntas de avaliação, tiradas dos materiais do aluno."""
     queries = []
-    for index, entry in enumerate(EVAL_SET):
+    for index, entry in enumerate(eval_set()):
         wanted = main.terms(entry["q"])
         rows = main.rank_candidates(entry["q"], limit=candidates)
         queries.append({
@@ -225,10 +266,10 @@ def _relevance(candidates: int):
             "origin": entry["origin"],
             "candidates": [{"id": row.item.id, "document_id": row.item.document_id, "page": row.item.page, "x": _features(row, wanted), "lexical": round(row.score, 3), "y": int(row.item.document_id == entry["doc"] and row.item.page == entry["page"])} for row in rows],
         })
-    return {"features": ["Cobertura da pergunta no trecho", "Cobertura da pergunta no título do slide"], "queries": queries}
+    return {"features": ["Cobertura da pergunta no trecho", "Cobertura da pergunta no título da página"], "queries": queries}
 
 
-# ---------------------------------------------------------------- 8. avaliação (Aula 2, p. 31-33)
+# ---------------------------------------------------------------- 8. avaliação
 
 @router.get("/scope")
 def scope(q: str = ""):
@@ -241,20 +282,17 @@ def scope(q: str = ""):
     if main.is_small_talk(question):
         return {"ok": False, "reason": "small_talk", "message": "Isso é uma conversa, não uma dúvida. O Laboratório mostra o caminho de uma pergunta sobre a matéria."}
     if not main.in_scope(main.AskRequest(question=question)):
-        return {"ok": False, "reason": "scope", "message": "Essa pergunta foge da matéria das aulas, então não há caminho para mostrar. Tente algo dos slides."}
+        if not main.material_paths():
+            return {"ok": False, "reason": "no_materials", "message": "Envie seus materiais primeiro: o Laboratório mostra o caminho de uma pergunta dentro dos arquivos que você enviou."}
+        return {"ok": False, "reason": "scope", "message": "Essa pergunta não aparece nos materiais que você enviou, então não há caminho para mostrar. Tente algo dos seus arquivos."}
     return {"ok": True}
 
 
 @router.get("/evaluation")
 def evaluation():
-    # as perguntas de avaliação são sobre as aulas: os arquivos do aluno ficam de fora, para o placar não mudar
-    with uploads.use_space(None):
-        return _evaluation()
-
-
-def _evaluation():
+    """A busca medida nos materiais do aluno: perguntas tiradas das páginas dele, com a página certa conhecida."""
     results = []
-    for entry in EVAL_SET:
+    for entry in eval_set():
         pages: list[tuple[str, int]] = []
         for row in main.rank_candidates(entry["q"], limit=30):
             key = (row.item.document_id, row.item.page)
@@ -264,6 +302,8 @@ def _evaluation():
         rank = pages.index(target) + 1 if target in pages else None
         results.append({"q": entry["q"], "expected": _lecture(*target), "origin": entry["origin"], "rank": rank, "top": [_lecture(*key) for key in pages[:3]]})
     n = len(results)
+    if not n:
+        return {"metrics": {}, "results": []}
     metrics = {}
     for k in (1, 3, 6):
         hits = sum(1 for item in results if item["rank"] and item["rank"] <= k)
@@ -274,12 +314,12 @@ def _evaluation():
     return {"metrics": metrics, "results": results}
 
 
-# ---------------------------------------------------------------- 6. o agente por dentro (Aula 6, p. 7-8; Aula 10, p. 9-13 e 46)
+# ---------------------------------------------------------------- 6. o agente por dentro
 
 @router.get("/agent")
 def agent():
     return {
-        "system_prompt": main.SYSTEM_INSTRUCTION.format(catalog=main.catalog_text()),
+        "system_prompt": main.system_instruction(),
         "tools": main.TOOLS,
         "max_steps": main.MAX_AGENT_STEPS,
         "chain": [spec.public() for spec in main.agent_models()],

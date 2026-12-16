@@ -14,13 +14,17 @@ import { StageNlp } from "@/components/lab/StageNlp";
 import { StageReranker, type RQuery } from "@/components/lab/StageReranker";
 import { StageSearch } from "@/components/lab/StageSearch";
 import { StageStream } from "@/components/lab/StageStream";
-import { lectureLabel, type RunEvent } from "@/lib/aster";
+import { type RunEvent } from "@/lib/aster";
+import { UploadDrop } from "@/components/MaterialsSheet";
+import { UPLOADS_EVENT } from "@/lib/uploads";
 import { labGet, recallQuestion, recallRun, STAGES, TALK, type SearchResult, type StageId } from "@/lib/lab";
 import { aiPayload } from "@/lib/ai";
 
 export default function Laboratorio() {
   const [stageId, setStageId] = useState<StageId>("ingestao");
   const [question, setQuestion] = useState("");
+  // quantos materiais o aluno enviou (null: ainda não sabemos)
+  const [materials, setMaterials] = useState<number | null>(null);
   const [draft, setDraft] = useState("");
   const [search, setSearch] = useState<SearchResult | null>(null);
   const [searchError, setSearchError] = useState("");
@@ -57,8 +61,17 @@ export default function Laboratorio() {
     const requested = parameters.get("etapa");
     if (requested && STAGES.some((stage) => stage.id === requested)) setStageId(requested as StageId);
     const initial = parameters.get("q") || recallQuestion();
-    setQuestion(initial);
-    setDraft(initial);
+    if (initial) { setQuestion(initial); setDraft(initial); }
+    // sem pergunta ainda: uma de exemplo, tirada dos arquivos do aluno; sem arquivos, o Laboratório pede o envio
+    const loadSample = () => labGet<{ materials: number; question: string }>("/api/lab/sample")
+      .then((data) => {
+        setMaterials(data.materials);
+        if (data.question) setQuestion((current) => { if (current) return current; setDraft(data.question); return data.question; });
+      })
+      .catch(() => setMaterials(null));
+    void loadSample();
+    window.addEventListener(UPLOADS_EVENT, loadSample);
+    return () => window.removeEventListener(UPLOADS_EVENT, loadSample);
   }, []);
 
   useEffect(() => {
@@ -179,7 +192,7 @@ export default function Laboratorio() {
         <section className="lab-panel" aria-labelledby="stage-title">
           <header className="lab-head">
             <div>
-              <p className="stage-kicker">Etapa {index + 1} de {STAGES.length} · {stage.title} · {stage.lecture}</p>
+              <p className="stage-kicker">Etapa {index + 1} de {STAGES.length} · {stage.title}</p>
               <h2 id="stage-title">{stage.question}</h2>
               <p className="stage-say">{talk.say}</p>
               <p className="stage-like"><Icon name="chat" size={15} />{talk.like}</p>
@@ -188,13 +201,6 @@ export default function Laboratorio() {
             <div className="lab-depth" role="radiogroup" aria-label="Quanto detalhe mostrar">
               <button type="button" role="radio" aria-checked={!deep} className={!deep ? "is-on" : ""} onClick={() => toggleDeep(false)}>Simples</button>
               <button type="button" role="radio" aria-checked={deep} className={deep ? "is-on" : ""} onClick={() => toggleDeep(true)} title="Fórmulas, código e todos os números">Por dentro</button>
-            </div>
-            <div className="lab-refs">
-              {(deep ? stage.refs : stage.refs.slice(0, 1)).map((ref) => (
-                <Link key={`${ref.document_id}-${ref.page}`} className="chip chip-aula" href={`/?source=${ref.document_id}&page=${ref.page}`} title={lectureLabel(ref.document_id, ref.page)}>
-                  <Icon name="page" size={14} />{ref.label}
-                </Link>
-              ))}
             </div>
             </div>
           </header>
@@ -214,6 +220,12 @@ export default function Laboratorio() {
             )}
           </AnimatePresence>
           {searchError && <p className="sheet-error">{searchError}</p>}
+          {materials === 0 ? (
+            <div className="lab-empty">
+              <p>O Laboratório mostra cada etapa com os <b>seus</b> arquivos: como eles viram trechos, como a busca acha a página certa e quanto ela acerta. Envie seus materiais para começar.</p>
+              <UploadDrop kind="material" />
+            </div>
+          ) : (
           <AnimatePresence mode="wait">
             <motion.div key={stageId} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}>
               {stageId === "ingestao" && <StageIngest search={search} deep={deep} />}
@@ -226,6 +238,7 @@ export default function Laboratorio() {
               {stageId === "avaliacao" && <StageEval neural={neural} relevance={relevance} deep={deep} />}
             </motion.div>
           </AnimatePresence>
+          )}
           <footer className="stage-nav">
             {previous ? <button type="button" className="secondary-button" onClick={() => select(previous.id)}><Icon name="left" size={16} />{TALK[previous.id].plain}</button> : <span />}
             <span className="stage-keys" aria-hidden="true">← → trocam de etapa</span>

@@ -12,9 +12,12 @@ type Props = {
   running: boolean;
   size?: "hero" | "dock";
   autoFocus?: boolean;
+  /** Pesquisa na web ligada? Sem `onWebChange`, o botão não aparece. */
+  web?: boolean;
+  onWebChange?: (on: boolean) => void;
 };
 
-export function Composer({ value, onChange, onSubmit, onStop, running, size = "dock", autoFocus }: Props) {
+export function Composer({ value, onChange, onSubmit, onStop, running, size = "dock", autoFocus, web = true, onWebChange }: Props) {
   const field = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -56,9 +59,21 @@ export function Composer({ value, onChange, onSubmit, onStop, running, size = "d
         maxLength={500}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
-        placeholder={size === "hero" ? "Pergunte sobre qualquer aula, ou sobre IA em geral" : "Pergunte outra coisa"}
+        placeholder={size === "hero" ? "Pergunte sobre os seus materiais" : "Pergunte outra coisa"}
         data-cursor="composer"
       />
+      {onWebChange && (
+        <button
+          type="button"
+          className={`web-toggle ${web ? "is-on" : ""}`}
+          aria-pressed={web}
+          onClick={() => onWebChange(!web)}
+          title={web ? "Pesquisa na web ligada: além dos seus materiais, o Aster pode complementar com DuckDuckGo, Google e Wikipédia. Clique para desligar." : "Pesquisa na web desligada: o Aster responde só com os seus materiais. Clique para ligar."}
+        >
+          <Icon name={web ? "globe" : "globeOff"} size={16} />
+          <span>{web ? "Web" : "Só materiais"}</span>
+        </button>
+      )}
       {running ? (
         <button type="button" className="send-button is-stop" onClick={onStop} aria-label="Parar a pesquisa">
           <Icon name="stop" size={18} />

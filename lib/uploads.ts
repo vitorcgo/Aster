@@ -12,6 +12,8 @@ export const UPLOADS_EVENT = "aster:uploads-changed";
 export const OPEN_MATERIALS_EVENT = "aster:abrir-materiais";
 export const ACCEPT = ".pdf,.pptx,.docx,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 export const MAX_MB = 25;
+/** Materiais por aluno (igual ao MAX_FILES da API): dá para enviar todos de uma vez. */
+export const MAX_BATCH = 15;
 
 const TITLES_KEY = "aster:arquivos";
 

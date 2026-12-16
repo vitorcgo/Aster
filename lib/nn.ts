@@ -1,5 +1,5 @@
 /**
- * Rede neural densa (MLP) pequena, treinada no navegador com o loop da Aula 3, p. 16:
+ * Rede neural densa (MLP) pequena, treinada no navegador com o loop clássico de treino:
  * mini-batch, forward pass, perda, backward pass (backpropagation) e atualização θ ← θ − α∇J.
  */
 
@@ -75,7 +75,7 @@ export function predict(net: Network, x: number[]) {
   return trace.a[trace.a.length - 1][0];
 }
 
-/** Entropia cruzada binária: a versão de duas classes da entropia cruzada da Aula 3, p. 11. */
+/** Entropia cruzada binária: a versão de duas classes da entropia cruzada. */
 export function loss(net: Network, data: Sample[]) {
   let total = 0;
   for (const sample of data) {
@@ -87,7 +87,7 @@ export function loss(net: Network, data: Sample[]) {
 
 export type Gradients = { weights: number[][][]; biases: number[][] };
 
-/** Backward pass: começa na perda e aplica a regra da cadeia de trás para frente (Aula 3, p. 15). */
+/** Backward pass: começa na perda e aplica a regra da cadeia de trás para frente. */
 export function gradients(net: Network, batch: Sample[]): Gradients {
   const gw = net.weights.map((layer) => layer.map((row) => row.map(() => 0)));
   const gb = net.biases.map((layer) => layer.map(() => 0));
@@ -115,7 +115,7 @@ export function gradients(net: Network, batch: Sample[]): Gradients {
   return { weights: gw.map((layer) => layer.map((row) => row.map((value) => value / n))), biases: gb.map((layer) => layer.map((value) => value / n)) };
 }
 
-/** Atualização do gradiente descendente: θ ← θ − α∇J(θ) (Aula 3, p. 12). */
+/** Atualização do gradiente descendente: θ ← θ − α∇J(θ). */
 export function applyGradients(net: Network, grads: Gradients, rate: number): Network {
   return {
     ...net,
@@ -132,7 +132,7 @@ export function batches(data: Sample[], size: number, seed: number): Sample[][] 
   return result;
 }
 
-/** Uma época inteira de mini-batch SGD (Aula 3, p. 13). */
+/** Uma época inteira de mini-batch SGD. */
 export function trainEpoch(net: Network, data: Sample[], rate: number, batchSize: number, seed: number): Network {
   let current = net;
   for (const batch of batches(data, batchSize, seed)) current = applyGradients(current, gradients(current, batch), rate);

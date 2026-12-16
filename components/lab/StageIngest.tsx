@@ -3,7 +3,7 @@
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
-import { lectureLabel } from "@/lib/aster";
+import { materialLabel } from "@/lib/aster";
 import { labGet, type SearchResult } from "@/lib/lab";
 
 type Doc = { id: string; title: string; subject: string; pages: number; passages: number; upload?: boolean; format?: string; converted?: string };
@@ -15,7 +15,7 @@ const CONVERTED: Record<string, string> = {
   aster: "convertido em PDF pelo Aster: uma página por slide, com título, tópicos e imagens",
 };
 
-/** Os arquivos que o aluno enviou passam pelo mesmo caminho das aulas, com um passo a mais quando não são PDF. */
+/** Os arquivos que o aluno enviou viram PDF (quando não são) e depois trechos com id. */
 function UploadsPath({ documents, deep, onInspect }: { documents: Doc[]; deep: boolean; onInspect: (doc: Doc) => void }) {
   return (
     <motion.figure className="lab-card uploads-path" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}>
@@ -59,9 +59,10 @@ export function StageIngest({ search, deep = false }: { search: SearchResult | n
   useEffect(() => { labGet<Overview>("/api/lab/overview").then(setOverview).catch((problem: Error) => setError(problem.message)); }, []);
   useEffect(() => {
     const first = search?.candidates[0];
-    // sem candidatos, mostramos uma página qualquer só para ilustrar a extração
-    setTarget(first ? { doc: first.document_id, page: first.page } : { doc: "aula-6", page: 34 });
-  }, [search]);
+    // sem candidatos, mostramos uma página do primeiro arquivo só para ilustrar a extração
+    const fallback = overview?.documents[0];
+    setTarget(first ? { doc: first.document_id, page: first.page } : fallback ? { doc: fallback.id, page: Math.min(2, fallback.pages) } : null);
+  }, [search, overview]);
   useEffect(() => {
     if (!target) return;
     labGet<PageDetail>(`/api/lab/page?doc=${target.doc}&page=${target.page}`).then(setDetail).catch((problem: Error) => setError(problem.message));
@@ -69,8 +70,7 @@ export function StageIngest({ search, deep = false }: { search: SearchResult | n
 
   const max = Math.max(1, ...(overview?.documents.map((doc) => doc.passages) ?? [1]));
   const mine = overview?.documents.filter((doc) => doc.upload) ?? [];
-  const lectures = (overview?.totals.documents ?? 0) - mine.length;
-  const inspect = (doc: Doc) => setTarget({ doc: doc.id, page: Math.min(doc.upload ? 1 : 3, doc.pages) });
+  const inspect = (doc: Doc) => setTarget({ doc: doc.id, page: Math.min(2, doc.pages) });
 
   return (
     <div className="stage-grid">
@@ -78,13 +78,12 @@ export function StageIngest({ search, deep = false }: { search: SearchResult | n
       {overview && (
         <div className={`ingest-flow ${deep ? "" : "is-simple"}`}>
           {(deep ? [
-            { value: lectures, label: "PDFs das aulas" },
-            ...(mine.length ? [{ value: mine.length, label: mine.length === 1 ? "arquivo seu" : "arquivos seus" }] : []),
+            { value: mine.length, label: mine.length === 1 ? "arquivo seu" : "arquivos seus" },
             { value: overview.totals.pages, label: "páginas lidas pelo PyMuPDF" },
             { value: overview.totals.passages, label: "trechos com id" },
             { value: overview.totals.avg_chars, label: "caracteres por trecho, em média" },
           ] : [
-            { value: overview.totals.documents, label: mine.length ? `aulas e arquivos seus` : "aulas em PDF" },
+            { value: overview.totals.documents, label: overview.totals.documents === 1 ? "arquivo seu" : "arquivos seus" },
             { value: overview.totals.pages, label: "páginas lidas" },
             { value: overview.totals.passages, label: "pedacinhos de texto" },
           ]).map((item, index) => (
@@ -103,18 +102,18 @@ export function StageIngest({ search, deep = false }: { search: SearchResult | n
         <motion.div className="lab-card simple-example" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.45 }}>
           <span className="simple-label">Um pedacinho de verdade</span>
           <p className="simple-quote">“{detail.passages[0].quote}”</p>
-          <p className="simple-address"><span className="chip chip-aula"><Icon name="page" size={14} />{lectureLabel(detail.document_id, detail.page)}</span>é o endereço dele. É isso que aparece como citação na resposta.</p>
+          <p className="simple-address"><span className="chip chip-aula"><Icon name="page" size={14} />{materialLabel(detail.document_id, detail.page)}</span>é o endereço dele. É isso que aparece como citação na resposta.</p>
         </motion.div>
       )}
 
       {deep && overview && (
         <figure className="lab-card">
-          <figcaption>Trechos por {mine.length ? "aula e arquivo" : "aula"}. Clique para inspecionar uma página.</figcaption>
+          <figcaption>Trechos por arquivo. Clique para inspecionar uma página.</figcaption>
           <ul className="doc-bars">
             {overview.documents.map((doc, index) => (
               <li key={doc.id}>
-                <button type="button" onClick={() => inspect(doc)} aria-label={`Inspecionar ${doc.upload ? doc.title : doc.id}`}>
-                  <span className="doc-bar-label">{lectureLabel(doc.id)}</span>
+                <button type="button" onClick={() => inspect(doc)} aria-label={`Inspecionar ${doc.title}`}>
+                  <span className="doc-bar-label">{materialLabel(doc.id)}</span>
                   <span className="doc-bar-track"><motion.i initial={{ scaleX: 0 }} animate={{ scaleX: doc.passages / max }} transition={{ delay: 0.3 + index * 0.04, duration: 0.6, ease: [0.23, 1, 0.32, 1] }} /></span>
                   <span className="doc-bar-value">{doc.passages}</span>
                 </button>
@@ -124,17 +123,17 @@ export function StageIngest({ search, deep = false }: { search: SearchResult | n
         </figure>
       )}
 
-      {deep && search && search.candidates.length === 0 && <p className="lab-insight">A pergunta em análise não casa com nenhum trecho das aulas. Abaixo, um exemplo de página para ver como a extração funciona.</p>}
+      {deep && search && search.candidates.length === 0 && <p className="lab-insight">A pergunta em análise não casa com nenhum trecho dos seus arquivos. Abaixo, um exemplo de página para ver como a extração funciona.</p>}
       {deep && detail && (
         <div className="ingest-page">
           <div className="lab-card">
-            <h3>{lectureLabel(detail.document_id, detail.page)}: texto extraído do PDF</h3>
-            <p className="lab-note">{detail.document_id.startsWith("up-") ? "Arquivo enviado por você. " : ""}Algumas aulas foram exportadas com fontes que trocam “fi” e “ê” por outros caracteres. {detail.fixes.length ? `Nesta página: ${detail.fixes.map((fix) => `${fix.from} → ${fix.to} (${fix.count}×)`).join(", ")}.` : "Esta página não tem caracteres corrompidos."}</p>
+            <h3>{materialLabel(detail.document_id, detail.page)}: texto extraído do PDF</h3>
+            <p className="lab-note">Alguns PDFs são exportados com fontes que trocam “fi” e “ê” por outros caracteres; o Aster corrige isso, e também tira rodapés e cabeçalhos que se repetem em toda página. {detail.fixes.length ? `Nesta página: ${detail.fixes.map((fix) => `${fix.from} → ${fix.to} (${fix.count}×)`).join(", ")}.` : "Esta página não tem caracteres corrompidos."}</p>
             <pre className="raw-text">{markRaw(detail.raw)}</pre>
           </div>
           <div className="lab-card">
             <h3>Depois da limpeza, em {detail.passages.length} trechos</h3>
-            <p className="lab-note">Cada bloco do slide é dividido em frases; ficam as que têm entre 40 e 600 caracteres. O id é o que o agente cita na resposta.</p>
+            <p className="lab-note">Cada bloco de texto da página é dividido em frases; ficam as que têm entre 40 e 600 caracteres. O id é o que o agente cita na resposta.</p>
             <ol className="chunk-list">
               {detail.passages.map((passage, index) => (
                 <motion.li key={passage.id} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: index * 0.08 }}>

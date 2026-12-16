@@ -6,7 +6,7 @@ import { AcervoGrid } from "./AcervoGrid";
 import { Drawable } from "./Drawable";
 import { Icon, type IconName } from "./Icon";
 import { Mascot } from "./Mascot";
-import { faviconUrl, lectureLabel, siteName, type Material, type TraceNode, type Turn, providerLabel } from "@/lib/aster";
+import { faviconUrl, materialLabel, siteName, type Material, type TraceNode, type Turn, providerLabel } from "@/lib/aster";
 import { ease } from "@/lib/motion";
 
 type Props = {
@@ -23,7 +23,7 @@ type Props = {
 type Edge = { id: string; d: string; tone: "flow" | "aula" | "web"; live: boolean };
 
 /**
- * Busca nas aulas: enquanto varre, o mapa das 12 aulas pisca linha a linha; quando o resultado chega, as páginas
+ * Busca nos materiais: enquanto varre, o mapa dos arquivos do aluno pisca linha a linha; quando o resultado chega, as páginas
  * achadas acendem no mapa por um instante e só então o mapa dá lugar à lista. Assim dá para ver de onde veio cada trecho.
  * Uma busca que já chegou pronta (conversa restaurada) mostra direto a lista.
  */
@@ -41,13 +41,13 @@ function SearchHits({ node, materials }: { node: Extract<TraceNode, { kind: "sea
     <AnimatePresence mode="wait" initial={false}>
       {showMap ? (
         <motion.div key="map" exit={{ opacity: 0, height: 0, transition: { duration: 0.22, ease } }}>
-          <AcervoGrid materials={materials} hits={hits} focus={node.aula} />
+          <AcervoGrid materials={materials} hits={hits} focus={node.doc} />
         </motion.div>
       ) : pages.length > 0 ? (
         <motion.ul key="list" className="hit-mini" initial="hidden" animate="shown" variants={{ shown: { transition: { staggerChildren: 0.06 } } }}>
           {pages.map((hit) => (
             <motion.li key={hit.id} variants={{ hidden: { opacity: 0, x: -6 }, shown: { opacity: 1, x: 0, transition: { duration: 0.28, ease } } }}>
-              <Icon name="page" size={13} /><span><b>{lectureLabel(hit.document_id, hit.page)}</b>{hit.quote}</span>
+              <Icon name="page" size={13} /><span><b>{materialLabel(hit.document_id, hit.page)}</b>{hit.quote}</span>
             </motion.li>
           ))}
         </motion.ul>
@@ -72,7 +72,7 @@ function nodeIcon(node: TraceNode): IconName {
 function nodeTitle(node: TraceNode) {
   switch (node.kind) {
     case "question": return "Pergunta";
-    case "search": return "Busca nas aulas";
+    case "search": return "Busca nos materiais";
     case "read": return "Leitura";
     case "web": return "Pesquisa na web";
     case "check": return node.ok === null ? "Verificação" : node.ok ? "Verificado" : "Revisando a resposta";
@@ -86,7 +86,7 @@ function shortLabel(node: TraceNode) {
   switch (node.kind) {
     case "question": return "Pergunta";
     case "search": return `“${node.query}”`;
-    case "read": return lectureLabel(node.aula, node.page);
+    case "read": return materialLabel(node.doc, node.page);
     case "web": return node.results?.length ? siteName(node.results[0].domain) : "Web";
     case "check": return node.ok === null ? "Conferindo" : node.ok ? "Conferido" : "Recusada";
     case "fallback": return "Reserva";
@@ -103,16 +103,16 @@ function NodeBody({ node, materials }: { node: TraceNode; materials: Material[] 
       const docs = node.hits ? new Set(node.hits.map((hit) => hit.document_id)).size : 0;
       return (
         <>
-          <p className="node-query">“{node.query}”{node.aula && <span className="node-scope"> em {lectureLabel(node.aula)}</span>}</p>
+          <p className="node-query">“{node.query}”{node.doc && <span className="node-scope"> em {materialLabel(node.doc)}</span>}</p>
           <SearchHits node={node} materials={materials} />
-          <p className="node-meta">{node.hits === null ? "Varrendo 12 aulas" : node.hits.length ? `${node.hits.length} trechos em ${docs} ${docs === 1 ? "aula" : "aulas"}` : "Nada encontrado"}</p>
+          <p className="node-meta">{node.hits === null ? `Varrendo ${materials.length === 1 ? "o seu material" : `${materials.length || "os"} materiais`}` : node.hits.length ? `${node.hits.length} trechos em ${docs} ${docs === 1 ? "material" : "materiais"}` : "Nada encontrado"}</p>
         </>
       );
     }
     case "read":
       return (
         <>
-          <p className="node-strong">{lectureLabel(node.aula, node.page)}</p>
+          <p className="node-strong">{materialLabel(node.doc, node.page)}</p>
           {node.payload ? <p className="node-text clamp-2">{node.payload.heading || node.payload.title}</p> : <p className="node-meta">Abrindo a página</p>}
           <div className="page-lines" aria-hidden="true">{Array.from({ length: 5 }, (_, index) => <i key={index} style={{ width: `${92 - ((index * 17) % 38)}%` }} />)}</div>
         </>
@@ -169,7 +169,7 @@ export function Investigation({ turn, materials, compact, replaying, live, onTog
         const node = nodes.find((item) => item.kind === "web" && item.results?.some((result) => result.id === source.id));
         if (node) links.set(node.id, "web");
       } else {
-        const node = nodes.find((item) => item.kind === "read" && item.aula === source.document_id && item.page === source.page)
+        const node = nodes.find((item) => item.kind === "read" && item.doc === source.document_id && item.page === source.page)
           ?? nodes.find((item) => item.kind === "search" && item.hits?.some((hit) => hit.id === source.id));
         if (node && !links.has(node.id)) links.set(node.id, "aula");
       }

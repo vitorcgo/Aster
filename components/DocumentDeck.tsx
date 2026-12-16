@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef } from "react";
 import { Drawable } from "./Drawable";
 import { Icon } from "./Icon";
-import { faviconUrl, lectureLabel, siteName, type PagePayload, type WebSource, providerLabel } from "@/lib/aster";
+import { faviconUrl, materialLabel, siteName, type PagePayload, type WebSource, providerLabel } from "@/lib/aster";
 
 const PdfViewer = dynamic(() => import("./PdfViewer"), { ssr: false, loading: () => <div className="pdf-boot" /> });
 
@@ -113,7 +113,7 @@ export function DocumentDeck({ tabs, activeId, drawId, onSelect, highlights, foc
           return (
             <button key={tab.id} type="button" role="tab" aria-selected={selected} className="deck-tab" data-cursor={`tab-${tab.id}`} onClick={() => onSelect(tab.id)}>
               {tab.kind === "page" ? <Icon name="page" size={15} /> : <img src={faviconUrl(tab.results[0]?.domain ?? "wikipedia.org")} alt="" width="15" height="15" />}
-              <span>{tab.kind === "page" ? lectureLabel(tab.page.document_id, tab.page.page) : webLabel(tab.query)}</span>
+              <span>{tab.kind === "page" ? materialLabel(tab.page.document_id, tab.page.page) : webLabel(tab.query)}</span>
               {selected && <motion.span className="deck-tab-line" layoutId="deck-tab-line" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
             </button>
           );

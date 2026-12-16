@@ -4,6 +4,7 @@ import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AsterCursor, type CursorGesture, type CursorState } from "./AsterCursor";
 import { Composer } from "./Composer";
+import { UploadDrop } from "./MaterialsSheet";
 import { Flight } from "./Flight";
 import { DocumentDeck, pageTabId, type DocTab } from "./DocumentDeck";
 import { Investigation } from "./Investigation";
@@ -11,20 +12,19 @@ import { Landscape } from "./Landscape";
 import { Mascot, type MascotMood } from "./Mascot";
 import { Thread } from "./Thread";
 import { TopBar } from "./TopBar";
-import { addFact, loadMemory, saveMemory } from "@/lib/memory";
+import { addFact, loadMemory, loadWebSearch, saveMemory, saveWebSearch } from "@/lib/memory";
 import { forgetDrawn, waitForDrawn } from "@/lib/draw";
 import { rememberRun } from "@/lib/lab";
 import { OPEN_MATERIALS_EVENT, UPLOADS_EVENT, rememberTitles } from "@/lib/uploads";
-import { applyEvent, eventDwell, lectureLabel, newTurn, type LectureSource, type Material, type PagePayload, type RunEvent, type Source, type TraceNode, type Turn } from "@/lib/aster";
+import { applyEvent, eventDwell, materialLabel, newTurn, type LectureSource, type Material, type PagePayload, type RunEvent, type Source, type TraceNode, type Turn } from "@/lib/aster";
 import { aiPayload } from "@/lib/ai";
 import { ApiError, apiError } from "@/lib/errors";
 
-const SUGGESTIONS = [
-  "Qual é o papel dos embeddings em um RAG?",
-  "O que é overfitting e como evitar?",
-  "Como funciona o Teste de Turing?",
-  "O que é cold start em sistemas de recomendação?",
-];
+/** Sugestões a partir dos materiais do aluno: o assunto de cada arquivo (o título da capa) vira uma pergunta. */
+function suggestionsFor(materials: Material[]): string[] {
+  const topics = materials.map((item) => (item.subject || item.title).replace(/[.:;,\s]+$/, "")).filter((topic) => topic.length >= 3 && topic.length <= 70);
+  return Array.from(new Set(topics)).slice(0, 3).map((topic, index) => (index % 2 ? `Quais são os pontos principais de ${topic}?` : `Me explica ${topic}`));
+}
 
 // fontes por pergunta e no total: as perguntas antigas guardam as delas para quando o aluno voltar
 const MAX_TABS = 8;
@@ -60,8 +60,17 @@ function gate(ref: { current: (() => void) | null }, timeout: number) {
 export function Studio({ active = true }: { active?: boolean }) {
   const [restored] = useState(readSession);
   const [materials, setMaterials] = useState<Material[]>([]);
-  const mine = materials.filter((item) => item.upload).length;
-  const lectures = materials.length - mine;
+  // até a lista chegar, o hero mostra a caixa de pergunta (não pisca a área de envio para quem já tem arquivos)
+  const [materialsLoaded, setMaterialsLoaded] = useState(false);
+  // enquanto um lote de arquivos sobe pela tela inicial, a área de envio fica (com o andamento de cada um)
+  const [heroUploading, setHeroUploading] = useState(false);
+  const mine = materials.length;
+  const suggestions = useMemo(() => suggestionsFor(materials), [materials]);
+  // botão do chat: pesquisa na web ligada ou só os materiais (guardado neste navegador)
+  const [web, setWeb] = useState(true);
+  const webRef = useRef(true);
+  useEffect(() => { const saved = loadWebSearch(); webRef.current = saved; setWeb(saved); }, []);
+  const changeWeb = useCallback((on: boolean) => { webRef.current = on; setWeb(on); saveWebSearch(on); }, []);
   const [draft, setDraft] = useState("");
   // memória duradoura: fatos que o aluno contou, guardados neste navegador
   const [memory, setMemory] = useState<string[]>([]);
@@ -123,7 +132,7 @@ export function Studio({ active = true }: { active?: boolean }) {
     const load = (attempt: number) => {
       fetch("/api/materials")
         .then((response) => (response.ok ? response.json() : Promise.reject()))
-        .then((list: Material[]) => { if (alive) { setMaterials(list); rememberTitles(list.filter((item) => item.upload)); } })
+        .then((list: Material[]) => { if (alive) { setMaterials(list); setMaterialsLoaded(true); rememberTitles(list); } })
         .catch(() => { if (alive && attempt < 20) timer = window.setTimeout(() => load(attempt + 1), 3000); });
     };
     load(0);
@@ -133,7 +142,7 @@ export function Studio({ active = true }: { active?: boolean }) {
     return () => { alive = false; window.clearTimeout(timer); window.removeEventListener(UPLOADS_EVENT, reload); };
   }, []);
 
-  // Link vindo dos simulados ou do laboratório: /?source=aula-6&page=23&q=...
+  // Link vindo dos simulados ou do laboratório: /?source=up-resumo&page=23&q=...
   useEffect(() => {
     if (!active) return;
     const parameters = new URLSearchParams(window.location.search);
@@ -148,12 +157,12 @@ export function Studio({ active = true }: { active?: boolean }) {
         if (!payload) return;
         const id = pageTabId(payload.document_id, payload.page);
         const passage = payload.passages[0];
-        const pseudo = newTurn(`review-${Date.now()}`, parameters.get("q") ? `Revisão: ${parameters.get("q")}` : `Revisão de ${lectureLabel(payload.document_id, payload.page)}`);
+        const pseudo = newTurn(`review-${Date.now()}`, parameters.get("q") ? `Revisão: ${parameters.get("q")}` : `Revisão de ${materialLabel(payload.document_id, payload.page)}`);
         openTab({ id, kind: "page", page: payload }, pseudo.id);
         setActiveTurnId(pseudo.id);
         if (passage) {
           setFocus({ sourceId: passage.id, turnId: pseudo.id });
-          const review: Turn = { ...pseudo, status: "answered", thinking: false, mode: null, chat: true, blocks: [{ text: `Abri ${lectureLabel(payload.document_id, payload.page)} para você revisar. O trecho marcado é o que sustenta a resposta. Pergunte o que quiser sobre ele.`, citation_ids: [passage.id] }], sources: [passage], seen: { [passage.id]: passage } };
+          const review: Turn = { ...pseudo, status: "answered", thinking: false, mode: null, chat: true, blocks: [{ text: `Abri ${materialLabel(payload.document_id, payload.page)} para você revisar. O trecho marcado é o que sustenta a resposta. Pergunte o que quiser sobre ele.`, citation_ids: [passage.id] }], sources: [passage], seen: { [passage.id]: passage } };
           turnsRef.current = [...turnsRef.current, review];
           setTurns(turnsRef.current);
         }
@@ -185,7 +194,7 @@ export function Studio({ active = true }: { active?: boolean }) {
   }, []);
 
   const pageFor = useCallback(async (source: LectureSource, turn?: Turn): Promise<PagePayload | null> => {
-    const read = turn?.nodes.find((node) => node.kind === "read" && node.aula === source.document_id && node.page === source.page && node.payload) as Extract<TraceNode, { kind: "read" }> | undefined;
+    const read = turn?.nodes.find((node) => node.kind === "read" && node.doc === source.document_id && node.page === source.page && node.payload) as Extract<TraceNode, { kind: "read" }> | undefined;
     if (read?.payload) return read.payload;
     const open = tabs.find((tab) => tab.id === pageTabId(source.document_id, source.page));
     if (open?.kind === "page") return open.page;
@@ -246,7 +255,7 @@ export function Studio({ active = true }: { active?: boolean }) {
         break;
       case "tool_call": {
         if (data.tool === "conversar") break;
-        const label = data.tool === "buscar_nas_aulas" ? "Montando a busca" : data.tool === "ler_pagina" ? `Vou abrir ${lectureLabel(String(data.args?.aula ?? ""), Number(data.args?.pagina ?? 0))}` : data.tool === "pesquisar_na_web" ? "Montando a pesquisa na web" : data.tool === "responder" ? "Conferindo citações" : "Respondendo";
+        const label = data.tool === "buscar_nos_materiais" ? "Montando a busca" : data.tool === "ler_pagina" ? `Vou abrir ${materialLabel(String(data.args?.material ?? ""), Number(data.args?.pagina ?? 0))}` : data.tool === "pesquisar_na_web" ? "Montando a pesquisa na web" : data.tool === "responder" ? "Conferindo citações" : "Respondendo";
         await drawNode(String(data.call_id), label);
         break;
       }
@@ -260,12 +269,12 @@ export function Studio({ active = true }: { active?: boolean }) {
         if (!node?.payload) break;
         const id = pageTabId(node.payload.document_id, node.payload.page);
         setFocus(null);
-        await drawSheet({ id, kind: "page", page: node.payload }, `Abrindo ${lectureLabel(node.payload.document_id, node.payload.page)}`);
+        await drawSheet({ id, kind: "page", page: node.payload }, `Abrindo ${materialLabel(node.payload.document_id, node.payload.page)}`);
         if (!alive()) return;
         if (renderedKey.current !== id) await gate(renderGate, 2400);
         if (!alive()) return;
         setScanning(true);
-        point("doc-page", `Lendo ${lectureLabel(node.payload.document_id, node.payload.page)}`, "read");
+        point("doc-page", `Lendo ${materialLabel(node.payload.document_id, node.payload.page)}`, "read");
         break;
       }
       case "web_results": {
@@ -390,7 +399,7 @@ export function Studio({ active = true }: { active?: boolean }) {
       const response = await fetch("/api/tutor/runs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, context, history, memory: memoryRef.current, ai: aiPayload() }),
+        body: JSON.stringify({ question, context, history, memory: memoryRef.current, ai: aiPayload(), web: webRef.current }),
         signal: abort.signal,
       });
       if (!response.ok || !response.body) {
@@ -518,7 +527,7 @@ export function Studio({ active = true }: { active?: boolean }) {
   const shownTab = turnTabs.some((tab) => tab.id === activeTab) ? activeTab : turnTabs[turnTabs.length - 1]?.id ?? null;
   const deckEmpty = !activeTurn ? undefined
     : activeTurn.status === "running" ? "As páginas que o Aster abrir para esta pergunta aparecem aqui."
-    : activeTurn.chat ? "Esta resposta veio direto, sem precisar abrir slides nem sites."
+    : activeTurn.chat ? "Esta resposta veio direto, sem precisar abrir páginas nem sites."
     : activeTurn.status === "answered" ? "Clique numa citação da resposta para abrir a página aqui."
     : "Esta pergunta não abriu nenhuma página.";
   const running = turns.some((turn) => turn.status === "running");
@@ -578,12 +587,20 @@ export function Studio({ active = true }: { active?: boolean }) {
               </motion.div>
               <motion.p className="hero-title" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08, duration: 0.6, ease: [0.23, 1, 0.32, 1] }}>O que você quer entender hoje?</motion.p>
               <motion.p className="hero-lede" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.16, duration: 0.6, ease: [0.23, 1, 0.32, 1] }}>
-                {mine ? `O Aster pesquisa nas ${lectures} aulas e ${mine === 1 ? "no seu arquivo" : `nos seus ${mine} arquivos`}, abre a página certa e complementa com a web, mostrando cada fonte.` : `O Aster pesquisa nas ${lectures || 12} aulas, abre a página certa e complementa com a web, mostrando cada fonte.`}
-                {" "}<button type="button" className="inline-link" onClick={() => window.dispatchEvent(new CustomEvent(OPEN_MATERIALS_EVENT))}>{mine ? "Ver seus arquivos" : "Envie seus PDFs e slides"}</button>
+                {mine
+                  ? `O Aster pesquisa ${mine === 1 ? "no seu arquivo" : `nos seus ${mine} arquivos`}, abre a página certa${web ? " e complementa com a web" : ""}, mostrando cada fonte.`
+                  : "Envie seus slides, apostilas ou resumos e o Aster responde com base neles, abrindo a página certa e mostrando cada fonte."}
+                {mine > 0 && <>{" "}<button type="button" className="inline-link" onClick={() => window.dispatchEvent(new CustomEvent(OPEN_MATERIALS_EVENT))}>Ver seus arquivos</button></>}
               </motion.p>
-              <Composer value={draft} onChange={setDraft} onSubmit={ask} onStop={stop} running={running} size="hero" autoFocus />
+              {materialsLoaded && (!mine || heroUploading) ? (
+                <motion.div className="hero-upload" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.22, duration: 0.6, ease: [0.23, 1, 0.32, 1] }}>
+                  <UploadDrop kind="material" label="Envie seus materiais para começar" onBusyChange={setHeroUploading} />
+                </motion.div>
+              ) : (
+                <Composer value={draft} onChange={setDraft} onSubmit={ask} onStop={stop} running={running} size="hero" autoFocus web={web} onWebChange={changeWeb} />
+              )}
               <motion.ul className="suggestions" initial="hidden" animate="shown" variants={{ shown: { transition: { staggerChildren: 0.05, delayChildren: 0.3 } } }} aria-label="Sugestões de perguntas">
-                {SUGGESTIONS.map((suggestion) => (
+                {suggestions.map((suggestion) => (
                   <motion.li key={suggestion} variants={{ hidden: { opacity: 0, y: 8 }, shown: { opacity: 1, y: 0 } }}>
                     <button type="button" className="suggestion" onClick={() => ask(suggestion)}>{suggestion}</button>
                   </motion.li>
@@ -610,7 +627,7 @@ export function Studio({ active = true }: { active?: boolean }) {
                   activeTurnId={activeTurnId}
                 />
                 <div className="chat-dock">
-                  <Composer value={draft} onChange={setDraft} onSubmit={ask} onStop={stop} running={running} size="dock" />
+                  <Composer value={draft} onChange={setDraft} onSubmit={ask} onStop={stop} running={running} size="dock" web={web} onWebChange={changeWeb} />
                 </div>
               </motion.section>
               <div className={`work ${compact ? "is-compact" : ""}`}>

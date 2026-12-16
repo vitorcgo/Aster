@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { motion } from "motion/react";
-import { lectureLabel } from "@/lib/aster";
+import { materialLabel } from "@/lib/aster";
 import type { SearchResult } from "@/lib/lab";
 
 function highlight(text: string, terms: string[]) {
@@ -24,18 +24,18 @@ export function StageSearch({ search, question, deep = false }: { search: Search
     return (
       <div className="stage-grid">
         <div className="search-summary is-simple">
-          <div className="flow-step"><strong>{search.total.toLocaleString("pt-BR")}</strong><span>pedacinhos nas aulas</span></div>
+          <div className="flow-step"><strong>{search.total.toLocaleString("pt-BR")}</strong><span>pedacinhos nos seus arquivos</span></div>
           <div className="flow-step"><strong>{search.matched.toLocaleString("pt-BR")}</strong><span>têm alguma palavra-chave</span></div>
           <div className="flow-step is-lime"><strong>{Math.min(3, search.candidates.length)}</strong><span>melhores notas, abaixo</span></div>
         </div>
-        {search.candidates.length === 0 && <p className="lab-insight">Nenhum pedacinho das aulas tem as palavras-chave. Nesse caso o Aster vai procurar na web.</p>}
+        {search.candidates.length === 0 && <p className="lab-insight">Nenhum pedacinho dos seus arquivos tem as palavras-chave. Nesse caso o Aster procura na web, se ela estiver ligada no chat.</p>}
         <ol className="candidate-list is-simple" key={question}>
           {search.candidates.slice(0, 3).map((item, index) => (
             <motion.li key={item.id} className="candidate" initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.2 + index * 0.1 }}>
               <span className="candidate-rank">{index + 1}</span>
               <div className="candidate-body">
                 <div className="candidate-head">
-                  <Link className="chip chip-aula" href={`/?source=${item.document_id}&page=${item.page}&q=${encodeURIComponent(question)}`}>{lectureLabel(item.document_id, item.page)}</Link>
+                  <Link className="chip chip-aula" href={`/?source=${item.document_id}&page=${item.page}&q=${encodeURIComponent(question)}`}>{materialLabel(item.document_id, item.page)}</Link>
                   <span className="candidate-heading">{item.heading}</span>
                 </div>
                 <p className="candidate-quote">{highlight(item.quote, item.content_terms)}</p>
@@ -46,7 +46,7 @@ export function StageSearch({ search, question, deep = false }: { search: Search
             </motion.li>
           ))}
         </ol>
-        <p className="lab-insight is-warn">O ponto fraco: se a aula usa outra palavra com o mesmo sentido, essa busca não acha. É o que a próxima etapa resolve.</p>
+        <p className="lab-insight is-warn">O ponto fraco: se o material usa outra palavra com o mesmo sentido, essa busca não acha. É o que a próxima etapa resolve.</p>
       </div>
     );
   }
@@ -61,10 +61,10 @@ export function StageSearch({ search, question, deep = false }: { search: Search
       <div className="formula-card">
         <span>Como a nota de cada trecho é calculada</span>
         <code>palavras no trecho + palavras no título + título enxuto + cobertura da pergunta</code>
-        <p className="lab-note">Em números: 2,4 × termos no trecho ÷ √tamanho + 1,2 × termos no título ÷ termos da pergunta + 2,5 × (termos no título ÷ tamanho do título) + cobertura. Trechos curtos que concentram os termos sobem, um pouco como o TF-IDF da Aula 4, p. 14. O “título enxuto” premia o slide cujo título é quase só o termo perguntado, que costuma ser o da definição. Só entram trechos que cobrem pelo menos metade dos termos, e cada página entra no máximo duas vezes.</p>
+        <p className="lab-note">Em números: 2,4 × termos no trecho ÷ √tamanho + 1,2 × termos no título ÷ termos da pergunta + 2,5 × (termos no título ÷ tamanho do título) + cobertura. Trechos curtos que concentram os termos sobem, um pouco como o TF-IDF. O “título enxuto” premia o slide cujo título é quase só o termo perguntado, que costuma ser o da definição. Só entram trechos que cobrem pelo menos metade dos termos, e cada página entra no máximo duas vezes.</p>
       </div>
       {search.candidates.length === 0 && (
-        <p className="lab-insight">Nenhum trecho cobre pelo menos metade dos termos da pergunta, então a busca não devolve nada. O agente fica sabendo que o assunto não está nas aulas e vai para a web.</p>
+        <p className="lab-insight">Nenhum trecho cobre pelo menos metade dos termos da pergunta, então a busca não devolve nada. O agente fica sabendo que o assunto não está nos seus arquivos e, com a web ligada, vai para ela.</p>
       )}
       <ol className="candidate-list" key={question}>
         {search.candidates.map((item, index) => (
@@ -72,7 +72,7 @@ export function StageSearch({ search, question, deep = false }: { search: Search
             <span className="candidate-rank">{index + 1}</span>
             <div className="candidate-body">
               <div className="candidate-head">
-                <Link className="chip chip-aula" href={`/?source=${item.document_id}&page=${item.page}&q=${encodeURIComponent(question)}`}>{lectureLabel(item.document_id, item.page)}</Link>
+                <Link className="chip chip-aula" href={`/?source=${item.document_id}&page=${item.page}&q=${encodeURIComponent(question)}`}>{materialLabel(item.document_id, item.page)}</Link>
                 <span className="candidate-heading">{item.heading}</span>
               </div>
               <p className="candidate-quote">{highlight(item.quote, item.content_terms)}</p>
@@ -89,7 +89,7 @@ export function StageSearch({ search, question, deep = false }: { search: Search
           </motion.li>
         ))}
       </ol>
-      <p className="lab-insight is-warn">O Aster busca por palavras, com radicais. Esse é o “problema do lexical” da Aula 6, p. 24: se a aula usa um sinônimo que a pergunta não usa, o trecho não aparece. A próxima etapa compara com a busca por significado.</p>
+      <p className="lab-insight is-warn">O Aster busca por palavras, com radicais. Esse é o “problema do lexical”: se o material usa um sinônimo que a pergunta não usa, o trecho não aparece. A próxima etapa compara com a busca por significado.</p>
     </div>
   );
 }

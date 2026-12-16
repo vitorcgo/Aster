@@ -47,7 +47,7 @@ export function StageStream({ run, onRun, deep = false }: { run: LabRun; onRun: 
         </div>
         <ul className="stream-legend">
           <li><i style={{ background: "#9db8de" }} />pensando</li>
-          <li><i style={{ background: "#d5ff6e" }} />pesquisando nas aulas</li>
+          <li><i style={{ background: "#d5ff6e" }} />pesquisando nos materiais</li>
           <li><i style={{ background: "#ff9b57" }} />pesquisando na web</li>
           <li><i style={{ background: "#7ee08f" }} />resposta pronta</li>
         </ul>
@@ -60,7 +60,7 @@ export function StageStream({ run, onRun, deep = false }: { run: LabRun; onRun: 
     <div className="stream-grid">
       <div className="stream-code">
         <div className="lab-card">
-          <h3>Pydantic valida a pergunta (Aula 7, p. 16)</h3>
+          <h3>Pydantic valida a pergunta</h3>
           <pre className="code-block">{PYDANTIC}</pre>
           <p className="lab-note">Pergunta vazia ou com mais de 500 caracteres volta com erro 400 e uma mensagem em português, antes de chegar ao modelo.</p>
         </div>

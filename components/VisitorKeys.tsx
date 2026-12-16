@@ -93,7 +93,7 @@ export function VisitorKeys() {
 
       <section className="sheet-section" aria-labelledby="visitor-chain-title">
         <div className="sheet-row"><h3 id="visitor-chain-title">Sua fila de modelos</h3></div>
-        {!hasKeys && <p className="sheet-note">Coloque uma chave abaixo para começar. Sem chave, o Aster só mostra trechos copiados das aulas, sem IA.</p>}
+        {!hasKeys && <p className="sheet-note">Coloque uma chave abaixo para começar. Sem chave, o Aster só mostra trechos copiados dos seus materiais, sem IA.</p>}
         {hasKeys && !ai.chain.length && <p className="sheet-note">{ai.keys.gemini ? "Usando os modelos padrão do Gemini. Adicione um modelo abaixo para escolher." : "Escolha um modelo na lista abaixo para usar a sua chave."}</p>}
         <ol className="chain">
           <AnimatePresence initial={false}>

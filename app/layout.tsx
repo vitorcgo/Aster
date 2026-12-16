@@ -9,7 +9,7 @@ const plexMono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500", "600
 
 export const metadata: Metadata = {
   title: "Aster",
-  description: "Agente de estudos que pesquisa nas aulas e na web e mostra cada fonte.",
+  description: "Agente de estudos que pesquisa nos seus materiais e na web e mostra cada fonte.",
 };
 
 export const viewport: Viewport = {

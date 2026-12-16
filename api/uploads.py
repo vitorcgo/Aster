@@ -4,7 +4,7 @@ Cada navegador tem um espaço próprio, identificado por um cookie HttpOnly cria
 de um aluno só aparecem para ele: entram no acervo (busca, citações, simulados) só nas consultas dele.
 
 Tudo vira PDF ao chegar: o PPTX e o DOCX são convertidos (pelo LibreOffice, se houver, ou por um conversor
-próprio que monta uma página por slide), e assim a busca, as citações e o visualizador funcionam igual às aulas.
+próprio que monta uma página por slide), e assim a busca, as citações e o visualizador funcionam igual para qualquer formato.
 """
 
 from __future__ import annotations
@@ -42,7 +42,9 @@ HEADER = "x-aster-upload"
 
 MAX_BYTES = 25 * 1024 * 1024
 MAX_PAGES = 300
-MAX_FILES = 12
+# materiais de estudo por aluno (dá para enviar todos de uma vez, em lote); as provas modelo contam à parte
+MAX_FILES = 15
+MAX_EXAMS = 5
 # espaços sem uso há mais tempo que isso são apagados no próximo envio de qualquer pessoa
 RETENTION_SECONDS = 30 * 24 * 3600
 COOKIE_SECONDS = 180 * 24 * 3600
@@ -55,7 +57,8 @@ USE_MARK = ".uso"
 EXTENSIONS = {".pdf": "PDF", ".pptx": "PowerPoint", ".docx": "Word"}
 Kind = Literal["material", "prova"]
 
-upload_limiter = security.RateLimiter(20, window=3600)
+# um lote inteiro (15 materiais) e algumas provas cabem com folga numa hora
+upload_limiter = security.RateLimiter(60, window=3600)
 _lock = threading.Lock()
 _space: contextvars.ContextVar[str | None] = contextvars.ContextVar("aster_space", default=None)
 
@@ -487,13 +490,19 @@ def store(space: str, name: str, data: bytes, kind: Kind) -> dict:
         raise UnreadableFile("unsupported", "Formato antigo. Salve como .pptx ou .docx e envie de novo.")
     if extension not in EXTENSIONS:
         raise UnreadableFile("unsupported", "Envie um PDF, um PowerPoint (.pptx) ou um Word (.docx).")
+    limit = MAX_FILES if kind == "material" else MAX_EXAMS
+
+    def check_room() -> None:
+        if sum(1 for meta in entries(space) if meta.get("kind") == kind) >= limit:
+            what = "materiais" if kind == "material" else "provas"
+            raise UnreadableFile("too_many_files", f"Você já enviou {limit} {what}, o máximo. Apague algum para enviar outro.")
+
+    check_room()  # antes de converter: não gasta a conversão à toa
     pdf, converted = to_pdf(data, extension)
     pages, _ = check_pdf(pdf)
     folder = space_dir(space)
     with _lock:
-        existing = entries(space)
-        if len(existing) >= MAX_FILES:
-            raise UnreadableFile("too_many_files", f"Você já enviou {MAX_FILES} arquivos. Apague algum para enviar outro.")
+        check_room()
         folder.mkdir(parents=True, exist_ok=True)
         base = f"up-{slugify(Path(name).stem)}"
         document_id, counter = base, 2
@@ -546,7 +555,7 @@ def _guard(request: Request) -> None:
 
 @router.get("")
 def list_uploads():
-    return {"files": [public(meta) for meta in entries()], "limit": MAX_FILES, "max_mb": MAX_BYTES // (1024 * 1024)}
+    return {"files": [public(meta) for meta in entries()], "limit": MAX_FILES, "exam_limit": MAX_EXAMS, "max_mb": MAX_BYTES // (1024 * 1024)}
 
 
 @router.post("")

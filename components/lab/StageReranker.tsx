@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../Icon";
-import { lectureLabel } from "@/lib/aster";
+import { materialLabel } from "@/lib/aster";
 import { labGet } from "@/lib/lab";
 import { applyGradients, batches, createNetwork, forward, gradients, loss, predict, trainEpoch, type Activation, type Network, type Sample } from "@/lib/nn";
 
@@ -309,7 +309,7 @@ export function StageReranker({ onModel, onData, deep = false }: { onModel?: (ra
           {stage === 2 && <g className="nn-loss-bubble"><rect x={W - 160} y={H / 2 - 62} width="130" height="34" rx="10" /><text x={W - 95} y={H / 2 - 40}>erro {num(currentLoss)}</text></g>}
         </svg>
         {!deep && <p className="neural-simple-note">Cada bolinha é um neurônio. Ele olha duas coisas de cada pedacinho (as palavras-chave no texto e no título) e responde se é o pedacinho certo. Linhas verdes reforçam, laranjas enfraquecem. Clique em Treinar e veja as linhas mudando enquanto ela aprende.</p>}
-        <ol className="loop-strip" aria-label="Loop de treinamento da Aula 3, página 16">
+        <ol className="loop-strip" aria-label="Loop de treinamento da rede">
           {LOOP.map((item, index) => <li key={item.title} className={stage === index ? "is-active" : stage !== null && index < stage ? "is-done" : ""}><span className="loop-n">{index + 1}</span><strong>{item.title}</strong></li>)}
         </ol>
         <p className="loop-formula"><span>{LOOP[stage ?? 1].title}</span><code>{LOOP[stage ?? 1].formula}</code></p>
@@ -323,7 +323,7 @@ export function StageReranker({ onModel, onData, deep = false }: { onModel?: (ra
           </label>
           {selected && (
             <p className="rerank-verdict">
-              Página certa: <strong>{lectureLabel(selected.expected.document_id, selected.expected.page)}</strong>. A busca do Aster a colocou em <strong>{lexicalRank ? `${lexicalRank}º` : "nenhuma posição"}</strong>; com a rede, ela fica em <strong className={neuralRank && lexicalRank && neuralRank < lexicalRank ? "is-up" : ""}>{neuralRank ? `${neuralRank}º` : "nenhuma posição"}</strong>.
+              Página certa: <strong>{materialLabel(selected.expected.document_id, selected.expected.page)}</strong>. A busca do Aster a colocou em <strong>{lexicalRank ? `${lexicalRank}º` : "nenhuma posição"}</strong>; com a rede, ela fica em <strong className={neuralRank && lexicalRank && neuralRank < lexicalRank ? "is-up" : ""}>{neuralRank ? `${neuralRank}º` : "nenhuma posição"}</strong>.
             </p>
           )}
         </div>
@@ -333,7 +333,7 @@ export function StageReranker({ onModel, onData, deep = false }: { onModel?: (ra
         <div className="boundary">
           <canvas ref={canvas} width={280} height={280} onPointerMove={(event) => { const rect = event.currentTarget.getBoundingClientRect(); setProbe([Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width) * 2 - 1)), Math.max(-1, Math.min(1, 1 - ((event.clientY - rect.top) / rect.height) * 2))]); }} aria-label="Pares pergunta e trecho no plano das duas características" />
           <p className="axis-x">cobertura da pergunta no trecho →</p>
-          <p className="boundary-note">Laranja: trecho da página certa. Azul: outros. Para cima, mais termos da pergunta no título do slide. Em verde, a pergunta escolhida.</p>
+          <p className="boundary-note">Laranja: trecho da página certa. Azul: outros. Para cima, mais termos da pergunta no título da página. Em verde, a pergunta escolhida.</p>
         </div>
         <dl className="neural-stats">
           <div><dt>Rodadas de treino</dt><dd>{epoch}</dd></div>

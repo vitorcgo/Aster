@@ -59,8 +59,8 @@ export type RunEvent = {
 
 export type TraceNode =
   | { kind: "question"; id: string; text: string }
-  | { kind: "search"; id: string; query: string; aula: string | null; intent: string; hits: LectureSource[] | null }
-  | { kind: "read"; id: string; aula: string; page: number; intent: string; payload: PagePayload | null }
+  | { kind: "search"; id: string; query: string; doc: string | null; intent: string; hits: LectureSource[] | null }
+  | { kind: "read"; id: string; doc: string; page: number; intent: string; payload: PagePayload | null }
   | { kind: "web"; id: string; query: string; intent: string; provider: string | null; results: WebSource[] | null }
   | { kind: "check"; id: string; ok: boolean | null; message: string }
   | { kind: "fallback"; id: string; model: string; tried: string[] }
@@ -143,8 +143,8 @@ export function applyEvent(turn: Turn, event: RunEvent): Turn {
       const args = data.args ?? {};
       const intent = String(args.intencao ?? "");
       const base = { ...next, thinking: false };
-      if (data.tool === "buscar_nas_aulas") return { ...base, nodes: [...turn.nodes, { kind: "search", id: data.call_id, query: String(args.consulta ?? ""), aula: args.aula ?? null, intent, hits: null }] };
-      if (data.tool === "ler_pagina") return { ...base, nodes: [...turn.nodes, { kind: "read", id: data.call_id, aula: String(args.aula ?? ""), page: Number(args.pagina ?? 0), intent, payload: null }] };
+      if (data.tool === "buscar_nos_materiais") return { ...base, nodes: [...turn.nodes, { kind: "search", id: data.call_id, query: String(args.consulta ?? ""), doc: args.material ?? null, intent, hits: null }] };
+      if (data.tool === "ler_pagina") return { ...base, nodes: [...turn.nodes, { kind: "read", id: data.call_id, doc: String(args.material ?? ""), page: Number(args.pagina ?? 0), intent, payload: null }] };
       if (data.tool === "pesquisar_na_web") return { ...base, nodes: [...turn.nodes, { kind: "web", id: data.call_id, query: String(args.consulta ?? ""), intent, provider: null, results: null }] };
       if (data.tool === "responder") return { ...base, nodes: [...turn.nodes, { kind: "check", id: data.call_id, ok: null, message: "Conferindo as citações" }] };
       return base;
@@ -208,7 +208,7 @@ export function applyEvent(turn: Turn, event: RunEvent): Turn {
       };
     }
     case "insufficient_evidence":
-      // o motivo dado pelo agente diz o que realmente faltou (aulas, web ou os dois)
+      // o motivo dado pelo agente diz o que realmente faltou (materiais, web ou os dois)
       return { ...next, status: "empty", thinking: false, message: String(data.reason || data.message || ""), nodes: [...turn.nodes, { kind: "stop", id: `${turn.id}-stop`, tone: "empty", message: String(data.reason || data.message || "") }] };
     case "run_failed":
       return { ...next, status: "failed", thinking: false, message: String(data.message ?? ""), nodes: [...turn.nodes, { kind: "stop", id: `${turn.id}-stop`, tone: "error", message: String(data.message ?? "") }] };
@@ -231,11 +231,10 @@ export function eventDwell(event: RunEvent): number {
   }
 }
 
-export function lectureLabel(documentId: string, page?: number) {
-  // arquivo enviado pelo aluno: o nome que ele deu ("Resumo de História, p. 3")
-  const upload = documentId.startsWith("up-") ? (uploadTitle(documentId) ?? "Seu arquivo") : null;
-  const number = upload ? null : documentId.match(/\d+/)?.[0];
-  const name = upload ? (upload.length > 34 ? `${upload.slice(0, 32)}…` : upload) : number ? `Aula ${number}` : documentId;
+export function materialLabel(documentId: string, page?: number) {
+  // o nome que o aluno deu ao arquivo ("Resumo de História, p. 3")
+  const title = uploadTitle(documentId) ?? "Seu arquivo";
+  const name = title.length > 34 ? `${title.slice(0, 32)}…` : title;
   return page ? `${name}, p. ${page}` : name;
 }
 

@@ -4,20 +4,25 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
-import { ACCEPT, MAX_MB, UPLOADS_EVENT, deleteUpload, listUploads, uploadFile, type Upload, type UploadKind } from "@/lib/uploads";
+import { ACCEPT, MAX_BATCH, MAX_MB, UPLOADS_EVENT, deleteUpload, listUploads, uploadFile, type Upload, type UploadKind } from "@/lib/uploads";
 
 type Sending = { key: string; name: string; error?: string };
 
 /** Área de soltar arquivos: envia um por vez e mostra o andamento e o erro de cada um. */
-export function UploadDrop({ kind, onSent, compact = false, label }: { kind: UploadKind; onSent?: (file: Upload) => void; compact?: boolean; label?: string }) {
+export function UploadDrop({ kind, onSent, compact = false, label, onBusyChange }: { kind: UploadKind; onSent?: (file: Upload) => void; compact?: boolean; label?: string; onBusyChange?: (busy: boolean) => void }) {
   const [sending, setSending] = useState<Sending[]>([]);
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const busy = useRef(0);
 
   const send = useCallback(async (files: File[]) => {
-    for (const file of files) {
-      const key = `${file.name}-${file.size}-${Date.now()}`;
-      setSending((list) => [...list, { key, name: file.name }]);
+    // lote: todos aparecem na hora e sobem 3 por vez (a conversão de PPTX e DOCX é o passo lento)
+    const stamp = Date.now();
+    const batch = files.slice(0, kind === "material" ? MAX_BATCH : 1).map((file, position) => ({ file, key: `${file.name}-${file.size}-${stamp}-${position}` }));
+    const extra = files.slice(batch.length).map((file, position) => ({ key: `${file.name}-${stamp}-x${position}`, name: file.name, error: `fica de fora: no máximo ${MAX_BATCH} arquivos` }));
+    setSending((list) => [...list, ...batch.map(({ file, key }) => ({ key, name: file.name })), ...extra]);
+    const queue = [...batch];
+    const sendOne = async ({ file, key }: (typeof batch)[number]) => {
       try {
         const saved = await uploadFile(file, kind);
         setSending((list) => list.filter((item) => item.key !== key));
@@ -25,8 +30,23 @@ export function UploadDrop({ kind, onSent, compact = false, label }: { kind: Upl
       } catch (problem) {
         setSending((list) => list.map((item) => (item.key === key ? { ...item, error: (problem as Error).message } : item)));
       }
+    };
+    const worker = async () => {
+      for (let next = queue.shift(); next; next = queue.shift()) await sendOne(next);
+    };
+    busy.current += 1;
+    onBusyChange?.(true);
+    try {
+      // o primeiro vai sozinho: é ele que cria o espaço do aluno (o cookie). Mandados juntos, num navegador
+      // novo, cada arquivo criava um espaço diferente e só um deles ficava visível
+      const first = queue.shift();
+      if (first) await sendOne(first);
+      await Promise.all(Array.from({ length: Math.min(3, queue.length) }, worker));
+    } finally {
+      busy.current -= 1;
+      if (!busy.current) onBusyChange?.(false);
     }
-  }, [kind, onSent]);
+  }, [kind, onSent, onBusyChange]);
 
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
@@ -51,7 +71,7 @@ export function UploadDrop({ kind, onSent, compact = false, label }: { kind: Upl
         />
         <span className="upload-drop-icon" aria-hidden="true"><Icon name={kind === "prova" ? "flag" : "book"} size={22} /></span>
         <strong>{label ?? (kind === "prova" ? "Envie a prova" : "Envie seus PDFs e slides")}</strong>
-        <small>Arraste aqui ou clique. PDF, PowerPoint (.pptx) ou Word (.docx), até {MAX_MB} MB.</small>
+        <small>Arraste aqui ou clique{kind === "material" ? `, vários de uma vez (até ${MAX_BATCH})` : ""}. PDF, PowerPoint (.pptx) ou Word (.docx), até {MAX_MB} MB cada.</small>
       </label>
       <AnimatePresence initial={false}>
         {sending.map((item) => (
@@ -125,17 +145,17 @@ export function MaterialsSheet({ open, onClose }: { open: boolean; onClose: () =
             <header className="sheet-head">
               <div>
                 <h2 id="materials-title">Seus materiais</h2>
-                <p>O Aster pesquisa, cita e monta simulados com os arquivos que você enviar, junto com as aulas.</p>
+                <p>O Aster pesquisa, cita e monta simulados só com os arquivos que você enviar.</p>
               </div>
               <button ref={closeButton} type="button" className="icon-button" onClick={onClose} aria-label="Fechar"><Icon name="close" /></button>
             </header>
             {error && <p className="sheet-error" role="alert">{error}</p>}
             <UploadDrop kind="material" />
             <section className="sheet-section" aria-labelledby="materials-list">
-              <h3 id="materials-list">Materiais de estudo</h3>
+              <h3 id="materials-list">Materiais de estudo{materials.length ? <small className="sheet-count"> {materials.length} de {MAX_BATCH}</small> : null}</h3>
               {files === null ? <p className="sheet-note">Carregando</p> : materials.length ? (
                 <ul className="upload-list"><AnimatePresence initial={false}>{materials.map((file) => <UploadRow key={file.id} file={file} onDelete={remove} />)}</AnimatePresence></ul>
-              ) : <p className="sheet-note">Nenhum ainda. Envie slides, apostilas ou resumos: as perguntas passam a buscar neles também.</p>}
+              ) : <p className="sheet-note">Nenhum ainda. Envie slides, apostilas ou resumos: as perguntas e os simulados saem deles.</p>}
             </section>
             {exams.length > 0 && (
               <section className="sheet-section" aria-labelledby="exams-list">

@@ -3,19 +3,19 @@
 import { motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../Icon";
-import { lectureLabel, type RunEvent, providerLabel } from "@/lib/aster";
+import { materialLabel, type RunEvent, providerLabel } from "@/lib/aster";
 import { labGet } from "@/lib/lab";
 
 type AgentInfo = { system_prompt: string; tools: { name: string; description: string; parameters: unknown }[]; max_steps: number; chain: { provider: string; model: string }[] };
 export type LabRun = { question: string; events: RunEvent[]; raw: string[]; status: "idle" | "running" | "done" | "error"; live: boolean; message?: string };
 
-// As quatro partes de um bom system prompt, na Aula 6, p. 8, mais o contexto injetado (p. 37)
+// As quatro partes de um bom system prompt, mais o contexto injetado (a lista de materiais do aluno)
 const PARTS = [
-  { kind: "papel", label: "Papel", phrases: ["Você é o Aster, um agente de estudos simpático da disciplina de Inteligência Artificial do professor Daniel Cavalcante (SENAC)."] },
-  { kind: "restricao", label: "Restrições", phrases: ["somente ids que você recebeu das ferramentas nesta conversa", "Não invente fatos.", "sem_base: só quando nem as aulas nem a web sustentarem uma resposta, ou o pedido for inadequado."] },
-  { kind: "formato", label: "Formato", phrases: ["em 1 a 3 blocos curtos", "Cada bloco cita os ids que o sustentam (trechos das aulas ou web-N)"] },
+  { kind: "papel", label: "Papel", phrases: ["Você é o Aster, um agente de estudos simpático."] },
+  { kind: "restricao", label: "Restrições", phrases: ["somente ids que você recebeu das ferramentas nesta conversa", "Não invente fatos.", "sem_base: só quando o pedido for inadequado"] },
+  { kind: "formato", label: "Formato", phrases: ["em 1 a 3 blocos curtos", "Cada bloco cita os ids que o sustentam"] },
   { kind: "tom", label: "Tom", phrases: ["como um bom monitor explicaria a um colega", "responda de forma breve e calorosa"] },
-  { kind: "contexto", label: "Contexto", phrases: ["Aulas disponíveis:"] },
+  { kind: "contexto", label: "Contexto", phrases: ["Materiais do aluno (id: assunto):"] },
 ];
 
 function annotate(prompt: string) {
@@ -49,7 +49,7 @@ const RULES = [
 
 // nome das ferramentas em português comum
 const TOOL_NAMES: Record<string, string> = {
-  buscar_nas_aulas: "Buscar nas aulas", ler_pagina: "Abrir uma página", pesquisar_na_web: "Pesquisar na web",
+  buscar_nos_materiais: "Buscar nos materiais", ler_pagina: "Abrir uma página", pesquisar_na_web: "Pesquisar na web",
   responder: "Responder com as fontes", conversar: "Bater papo", sem_base: "Dizer que não tem base", lembrar: "Guardar algo sobre o aluno",
 };
 
@@ -72,10 +72,10 @@ function reactSteps(events: RunEvent[]): Step[] {
       if (intencao) steps.push({ kind: "thought", title: "Thought", body: intencao, t: event.t });
       if (data.tool !== "responder" && data.tool !== "conversar") steps.push({ kind: "action", title: `Action: ${data.tool}`, body: <code>{JSON.stringify(args)}</code>, t: event.t });
     } else if (event.type === "search_results") {
-      const pages = Array.from(new Set((data.hits ?? []).map((hit: { document_id: string; page: number }) => lectureLabel(hit.document_id, hit.page))));
+      const pages = Array.from(new Set((data.hits ?? []).map((hit: { document_id: string; page: number }) => materialLabel(hit.document_id, hit.page))));
       steps.push({ kind: "observation", title: "Observation", body: pages.length ? `${data.hits.length} trechos: ${pages.join(", ")}` : "nenhum trecho encontrado", t: event.t });
     } else if (event.type === "page_read") {
-      steps.push({ kind: "observation", title: "Observation", body: `leu ${lectureLabel(data.document_id, data.page)}: “${data.heading}”, ${(data.passages ?? []).length} trechos citáveis`, t: event.t });
+      steps.push({ kind: "observation", title: "Observation", body: `leu ${materialLabel(data.document_id, data.page)}: “${data.heading}”, ${(data.passages ?? []).length} trechos citáveis`, t: event.t });
     } else if (event.type === "web_results") {
       steps.push({ kind: "observation", title: "Observation", body: `${(data.results ?? []).length} fontes da web via ${providerLabel(data.provider)}`, t: event.t });
     } else if (event.type === "answer_check") {
@@ -128,7 +128,7 @@ export function StageAgent({ run, onRun, deep = false }: { run: LabRun; onRun: (
         )}
         {info && tab === "tools" && (
           <>
-            <p className="lab-note">É assim que o function calling funciona (Aula 10, p. 13): o Aster declara cada ferramenta com nome, descrição e esquema JSON. O modelo não executa nada; ele devolve um JSON pedindo a chamada, e o servidor executa.</p>
+            <p className="lab-note">É assim que o function calling funciona: o Aster declara cada ferramenta com nome, descrição e esquema JSON. O modelo não executa nada; ele devolve um JSON pedindo a chamada, e o servidor executa.</p>
             <ul className="tool-list">
               {info.tools.map((tool) => (
                 <li key={tool.name}>
@@ -149,7 +149,7 @@ export function StageAgent({ run, onRun, deep = false }: { run: LabRun; onRun: (
           <button type="button" className="secondary-button" onClick={onRun} disabled={run.status === "running"}><Icon name="play" size={15} />{run.status === "running" ? "Rodando" : run.events.length ? "Rodar de novo" : "Rodar o agente"}</button>
         </div>
         {deep
-          ? <p className="lab-note">Pensamento, ação e observação se alternam até a resposta (Aula 10, p. 9). {run.events.length && !run.live ? "Mostrando a última consulta feita na tela Estudar." : ""} {info ? `Até ${info.max_steps} passos.` : ""}</p>
+          ? <p className="lab-note">Pensamento, ação e observação se alternam até a resposta (o padrão ReAct). {run.events.length && !run.live ? "Mostrando a última consulta feita na tela Estudar." : ""} {info ? `Até ${info.max_steps} passos.` : ""}</p>
           : <p className="lab-note">Ele pensa, faz uma ação, vê o resultado e repete até conseguir responder.</p>}
         {run.message && <p className="sheet-error">{run.message}</p>}
         {steps.length === 0 && run.status !== "running" && <p className="lab-note">Rode o agente para ver cada decisão dele com esta pergunta.</p>}

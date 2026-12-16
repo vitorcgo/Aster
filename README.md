@@ -6,8 +6,8 @@
 
 **O agente de estudos que mostra de onde tirou cada resposta.**
 
-O aluno pergunta. O Aster pesquisa nas 12 aulas, abre a página certa, complementa com a internet<br>
-e responde citando cada fonte. Cada passo aparece na tela no momento em que acontece.
+O aluno envia os próprios PDFs, slides e apostilas e pergunta. O Aster pesquisa neles, abre a página certa,<br>
+complementa com a internet (se o aluno quiser) e responde citando cada fonte. Cada passo aparece na tela.
 
 <br>
 
@@ -17,7 +17,7 @@ e responde citando cada fonte. Cada passo aparece na tela no momento em que acon
 
 <br>
 
-> Trabalho da disciplina de Inteligência Artificial (SENAC, prof. Daniel Cavalcante). Os PDFs das 12 aulas vêm junto no repositório.
+> Começou como trabalho da disciplina de Inteligência Artificial (SENAC). Hoje o Aster não traz material nenhum: começa vazio e trabalha só com o que cada aluno envia, de qualquer matéria.
 
 ## Sumário
 
@@ -25,7 +25,7 @@ e responde citando cada fonte. Cada passo aparece na tela no momento em que acon
 - [Telas](#-telas)
 - [Como rodar](#-como-rodar)
 - [Como funciona](#-como-funciona)
-- [A busca nas aulas](#-a-busca-nas-aulas)
+- [A busca nos materiais](#-a-busca-nos-materiais)
 - [Modelos e chaves](#-modelos-e-chaves)
 - [Laboratório](#-laboratório)
 - [Seus arquivos](#-seus-arquivos)
@@ -40,17 +40,18 @@ e responde citando cada fonte. Cada passo aparece na tela no momento em que acon
 
 | | |
 | --- | --- |
-| **Pesquisa de verdade** | Quem decide os passos é o modelo de IA. Ele escolhe quando buscar nas aulas, quando abrir uma página e quando ir à internet. |
-| **Mostra a fonte** | Cada frase da resposta aponta o slide ou o site que a sustenta. Clicar na citação abre a página com o trecho marcado. |
+| **Estuda com os seus arquivos** | O aluno envia até 15 PDFs, PowerPoints (.pptx) ou Word (.docx), vários de uma vez, e o Aster pesquisa, cita e monta simulados só com eles. |
+| **Pesquisa de verdade** | Quem decide os passos é o modelo de IA. Ele escolhe quando buscar nos materiais, quando abrir uma página e quando ir à internet. |
+| **Web quando você quiser** | Um botão no chat liga ou desliga a pesquisa na web (DuckDuckGo, Google, Wikipédia). Desligada, a resposta sai só dos seus materiais. |
+| **Mostra a fonte** | Cada frase da resposta aponta a página ou o site que a sustenta. Clicar na citação abre a página com o trecho marcado. |
 | **Não inventa citação** | O servidor recusa qualquer resposta que cite uma fonte que a IA não recebeu das ferramentas. |
 | **Investigação ao vivo** | Cada busca, leitura e pesquisa vira um bloco desenhado na tela pelo cursor do Aster, com zoom e modo ampliado. |
-| **Fica na matéria** | Responde só sobre os assuntos dos slides. A web complementa a explicação, mas pedido fora da disciplina recebe uma recusa gentil, sem pesquisa. |
-| **Entende como o aluno escreve** | Erro de digitação, abreviação e falta de acento não atrapalham: "overflitting" vira overfitting e "front" acha frontend. Só é recusado o que não tem nada a ver com a matéria ou tenta burlar as regras. |
+| **Fica na matéria** | Responde só sobre os assuntos dos materiais enviados. A web complementa a explicação, mas pedido fora da matéria recebe uma recusa gentil, sem pesquisa. |
+| **Entende como o aluno escreve** | Erro de digitação, abreviação e falta de acento não atrapalham: "overflitting" vira overfitting, usando as palavras do próprio material. Só é recusado o que não tem nada a ver com a matéria ou tenta burlar as regras. |
 | **Lembra de você** | Guarda fatos curtos que o aluno conta (nome, como prefere estudar) e retoma a conversa pelo contexto. Um "oi" é respondido direto, sem montar a investigação. |
 | **Não para se um modelo cair** | Há uma fila de modelos do Gemini, do ChatGPT e da NVIDIA. Se um falha, o próximo assume com o que já foi achado. |
-| **Estuda com os seus arquivos** | O aluno envia PDFs, PowerPoints (.pptx) ou Word (.docx) e o Aster passa a pesquisar, citar e montar simulados com eles, junto com as aulas. |
 | **Imita a sua prova** | Envie uma prova de verdade: a IA lê, descreve o formato e os temas cobrados, mostra onde estudar cada questão e escreve simulados no mesmo formato. |
-| **Explica a si mesmo** | O Laboratório mostra, com os dados reais, as 8 etapas que uma pergunta percorre, cada uma ligada à aula que a ensina. |
+| **Explica a si mesmo** | O Laboratório mostra, com os arquivos do aluno, as 8 etapas que uma pergunta percorre, e mede a busca com perguntas tiradas das páginas dele. |
 
 ## <img src="docs/icones/telas.svg" width="22" align="center" alt=""> Telas
 
@@ -60,8 +61,8 @@ e responde citando cada fonte. Cada passo aparece na tela no momento em que acon
     <td width="50%"><img src="docs/telas/03-resposta.png" alt="Resposta com citações e o slide aberto com o trecho marcado"></td>
   </tr>
   <tr>
-    <td><b>Início.</b> Uma pergunta e quatro sugestões.</td>
-    <td><b>Resposta.</b> Citações clicáveis, lista de fontes e o slide com o trecho marcado.</td>
+    <td><b>Início.</b> Sem arquivos, a área de envio; com arquivos, a pergunta e sugestões tiradas deles.</td>
+    <td><b>Resposta.</b> Citações clicáveis, lista de fontes e a página com o trecho marcado.</td>
   </tr>
   <tr>
     <td><img src="docs/telas/04-laboratorio.png" alt="Laboratório na etapa de busca, com o roteiro de fala no topo"></td>
@@ -72,12 +73,12 @@ e responde citando cada fonte. Cada passo aparece na tela no momento em que acon
     <td><b>Rede neural.</b> Uma MLP treinada no navegador com os pares reais de pergunta e trecho.</td>
   </tr>
   <tr>
-    <td><img src="docs/telas/07-avaliacao.png" alt="Avaliação com anéis e placar das 26 perguntas"></td>
+    <td><img src="docs/telas/07-avaliacao.png" alt="Avaliação com anéis e placar das perguntas de teste"></td>
     <td><img src="docs/telas/06-simulados.png" alt="Tela de simulados"></td>
   </tr>
   <tr>
-    <td><b>Avaliação.</b> O placar das 26 perguntas de teste, uma peça por pergunta.</td>
-    <td><b>Simulados.</b> O Aster escreve uma prova nova a cada vez, no formato da Prova 1.</td>
+    <td><b>Avaliação.</b> O placar das perguntas de teste tiradas dos seus arquivos, uma peça por pergunta.</td>
+    <td><b>Simulados.</b> O Aster escreve uma prova nova a cada vez, com os seus materiais.</td>
   </tr>
 </table>
 
@@ -107,7 +108,7 @@ npm run dev
 
 Abra `http://127.0.0.1:3000`, clique no botão de modelo no topo e cole a **sua chave de IA** (o Gemini tem plano gratuito em [aistudio.google.com/apikey](https://aistudio.google.com/apikey)). Não precisa de `.env`.
 
-Os arquivos `Aula 1.pdf` a `Aula 12.pdf` já vêm na raiz do projeto. Outros PDFs entram por `data/materials/` (para todo mundo) ou pelo botão **aulas +** no topo do site (só para quem enviou; veja [Seus arquivos](#-seus-arquivos)).
+O Aster começa vazio: envie seus arquivos pela área de envio da tela inicial ou pelo botão **Enviar materiais** no topo (veja [Seus arquivos](#-seus-arquivos)).
 
 `npm run dev` escuta só neste computador. Para abrir no celular, use `npm run dev:rede` numa rede confiável.
 
@@ -139,41 +140,32 @@ A API entrega ao modelo estas ferramentas, e ele decide quais usar e em que orde
 
 | Ferramenta | O que faz |
 | --- | --- |
-| `buscar_nas_aulas` | Procura por palavras-chave nos trechos dos PDFs. A IA escolhe os termos e pode restringir a uma aula |
+| `buscar_nos_materiais` | Procura por palavras-chave nos trechos dos arquivos do aluno. A IA escolhe os termos e pode restringir a um arquivo |
 | `ler_pagina` | Abre uma página inteira e devolve os trechos citáveis dela |
-| `pesquisar_na_web` | Pesquisa na internet: Google pelo Gemini quando há cota, depois DuckDuckGo, depois Wikipédia. Até 3 por pergunta, sem repetir termos |
+| `pesquisar_na_web` | Pesquisa na internet: Google pelo Gemini quando há cota, depois DuckDuckGo, depois Wikipédia. Até 3 por pergunta, sem repetir termos. Com o botão **Web** do chat desligado, nem é oferecida ao modelo |
 | `responder` | Entrega a resposta em blocos, cada um com os ids das fontes |
 | `conversar` | Responde cumprimentos e perguntas sobre o próprio Aster, sem pesquisa |
-| `sem_base` | Usada quando nem as aulas nem a web sustentam uma resposta |
+| `sem_base` | Usada quando nem os materiais nem a web sustentam uma resposta |
 
-Antes do primeiro passo do modelo, o servidor já busca a pergunta nas aulas e entrega os trechos achados: o modelo pode ler a página ou responder logo no 1º passo, uma ida e volta a menos.
+Antes do primeiro passo do modelo, o servidor já busca a pergunta nos materiais e entrega os trechos achados: o modelo pode ler a página ou responder logo no 1º passo, uma ida e volta a menos.
 
 Cada chamada vira um evento enviado ao navegador por SSE (`tool_call`, `search_results`, `page_read`, `web_results`, `answer_check`, `answer_ready`). A interface encena esses eventos: o cursor do Aster desenha o bloco, a página abre, o trecho citado é selecionado e a resposta é escrita.
 
 <img src="docs/diagramas/arquitetura.svg" alt="Arquitetura em três camadas: navegador com Next.js, API em FastAPI e os serviços externos" width="100%">
 
-## <img src="docs/icones/busca.svg" width="22" align="center" alt=""> A busca nas aulas
+## <img src="docs/icones/busca.svg" width="22" align="center" alt=""> A busca nos materiais
 
-Os 12 PDFs viram **499 páginas** e **2.277 trechos**, cada um com um id (`aula-6-p25-s0`) que depois vira a citação. A pergunta passa por normalização, remoção de palavras vazias e corte de sufixos. Cada trecho recebe uma nota:
+Cada arquivo do aluno vira páginas e trechos, cada um com um id (`up-resumo-p25-s0`) que depois vira a citação. Rodapés e cabeçalhos que se repetem em metade das páginas ou mais (nome do professor, da instituição, número da página) são descartados antes de indexar. A pergunta passa por normalização, remoção de palavras vazias e corte de sufixos. Cada trecho recebe uma nota:
 
 ```
 nota = palavras no trecho + palavras no título + título enxuto + cobertura da pergunta
 ```
 
-O "título enxuto" premia o slide cujo título é quase só o termo perguntado, que costuma ser o da definição. A página vale pelo melhor trecho mais um pouco do segundo.
+O "título enxuto" premia a página cujo título é quase só o termo perguntado, que costuma ser a da definição. A página vale pelo melhor trecho mais um pouco do segundo.
 
-A busca é medida em 26 perguntas com a página certa conferida (`api/eval_set.py`):
+A busca é medida nos próprios arquivos de cada aluno (etapa **Avaliação** do Laboratório): o Aster tira até 24 perguntas das páginas dele, umas pelo título da página e outras só com as palavras mais raras de uma frase, sem o título, que é o caso difícil. Como cada pergunta saiu de uma página conhecida, dá para medir em que posição a busca a coloca (recall@1, @3, @6, precisão e MRR).
 
-| | Antes | Agora |
-| --- | --- | --- |
-| Página certa em 1º lugar | 65% | **81%** |
-| Entre as 3 primeiras | 65% | **88%** |
-| Entre as 6 que o agente lê | 92% | **96%** |
-| MRR | 0,71 | **0,86** |
-
-O ganho aparece nos dois grupos de perguntas (simulados e conceitos do sistema).
-
-**Perguntas em forma de situação.** O aluno muitas vezes descreve o problema sem o termo do slide: "meu modelo acerta no treino e erra em dados novos" é overfitting, mas não diz "overfitting". Busca por palavras não liga as duas coisas; quem liga é o modelo. O texto de regras manda o agente reconhecer qual conceito a situação descreve e buscar pelo nome técnico, e a busca inicial avisa quando os trechos não tratam da situação. Buscando pelo termo técnico, a página certa vem entre as 3 primeiras em 95% de 20 perguntas de situação escritas para conferir isso.
+**Perguntas em forma de situação.** O aluno muitas vezes descreve o problema sem o termo do material: "meu modelo acerta no treino e erra em dados novos" é overfitting, mas não diz "overfitting". Busca por palavras não liga as duas coisas; quem liga é o modelo. O texto de regras manda o agente reconhecer qual conceito a situação descreve e buscar pelo nome técnico, e a busca inicial avisa quando os trechos não tratam da situação.
 
 ## <img src="docs/icones/modelos.svg" width="22" align="center" alt=""> Modelos e chaves
 
@@ -192,45 +184,45 @@ No link **Sou o dono do site**, protegido por senha, o dono define os limites do
 
 ## <img src="docs/icones/laboratorio.svg" width="22" align="center" alt=""> Laboratório
 
-A rota `/laboratorio` mostra o caminho de uma pergunta dentro do Aster, com os dados reais do sistema. Cada etapa abre no modo **Simples**: uma frase curta, uma comparação do dia a dia e só o visual principal. O botão **Por dentro** mostra as fórmulas, o código, o prompt inteiro e todos os números. O roteiro de fala (o que mostrar na tela) fica num botão, e as setas do teclado trocam de etapa.
+A rota `/laboratorio` mostra o caminho de uma pergunta dentro do Aster, com os arquivos que o aluno enviou. Sem arquivos, ele pede o envio; com arquivos, abre com uma pergunta de exemplo tirada deles (ou com a última pergunta feita em Estudar). Cada etapa abre no modo **Simples**: uma frase curta, uma comparação do dia a dia e só o visual principal. O botão **Por dentro** mostra as fórmulas, o código, o prompt inteiro e todos os números. O roteiro de fala (o que mostrar na tela) fica num botão, e as setas do teclado trocam de etapa.
 
-| # | Etapa | Em linguagem simples | Aula |
-| --- | --- | --- | --- |
-| 1 | Ingestão e chunking | Ler as aulas (e os arquivos que o aluno enviou: PPTX e DOCX viram PDF antes) e cortar em pedacinhos com endereço | Aula 6, p. 33-34 |
-| 2 | PLN da pergunta | Limpar a pergunta e ficar só com as palavras-chave | Aula 4, p. 6-9 |
-| 3 | Busca e ranking | Dar nota a cada trecho | Aula 6, p. 24 |
-| 4 | Embeddings | Buscar pelo sentido, com vetores reais do `gemini-embedding-001` | Aula 6, p. 25-27 |
-| 5 | Rede neural reranker | Uma MLP treinada no navegador reordena os candidatos | Aula 3 e Aula 10, p. 22 |
-| 6 | Agente e ferramentas | O texto de regras, as ferramentas e o ciclo pensar, agir e observar | Aula 6, p. 8 e Aula 10, p. 9-13 |
-| 7 | Streaming com SSE | Os eventos chegando um a um, com o tempo de cada | Aula 7, p. 16-22 |
-| 8 | Avaliação | Anéis e placar das 26 perguntas, com recall, precisão e MRR num bloco técnico | Aula 2, p. 31-33 |
+| # | Etapa | Em linguagem simples |
+| --- | --- | --- |
+| 1 | Ingestão e chunking | Ler os seus arquivos (PPTX e DOCX viram PDF antes) e cortar em pedacinhos com endereço |
+| 2 | PLN da pergunta | Limpar a pergunta e ficar só com as palavras-chave |
+| 3 | Busca e ranking | Dar nota a cada trecho |
+| 4 | Embeddings | Buscar pelo sentido, com vetores reais do `gemini-embedding-001` |
+| 5 | Rede neural reranker | Uma MLP treinada no navegador reordena os candidatos |
+| 6 | Agente e ferramentas | O texto de regras, as ferramentas e o ciclo pensar, agir e observar |
+| 7 | Streaming com SSE | Os eventos chegando um a um, com o tempo de cada |
+| 8 | Avaliação | Anéis e placar das perguntas tiradas dos seus arquivos, com recall, precisão e MRR num bloco técnico |
 
-Quando o Aster cita uma página coberta por uma etapa, a resposta oferece abri-la no Laboratório. A busca, os embeddings e o agente do Laboratório usam também os arquivos que o aluno enviou; a avaliação e o treino da rede usam só as aulas, para o placar das 26 perguntas não mudar.
+A rede neural e a avaliação usam as mesmas perguntas de teste, geradas das páginas do aluno: muda o acervo, mudam as perguntas. Quando uma resposta cita um material, ela oferece abrir a etapa de busca no Laboratório.
 
 ## <img src="docs/icones/busca.svg" width="22" align="center" alt=""> Seus arquivos
 
-O botão **12 aulas +** na barra do topo abre o painel **Seus materiais**. Ali o aluno arrasta PDFs, PowerPoints (.pptx) ou Word (.docx), até 25 MB e 12 arquivos.
+O Aster começa vazio. A tela inicial mostra a área de envio, e o botão **Enviar materiais** (depois, **N materiais**) na barra do topo abre o painel **Seus materiais**. Ali o aluno arrasta ou escolhe PDFs, PowerPoints (.pptx) ou Word (.docx): **vários de uma vez, até 15 materiais**, com até 25 MB cada. O lote sobe 3 arquivos por vez, e cada um mostra o andamento e o erro, se houver. As provas modelo do simulado contam à parte (até 5).
 
-- **Tudo vira PDF.** O PowerPoint e o Word são convertidos pelo LibreOffice, quando ele está instalado (fica igual ao original), ou por um conversor próprio que monta uma página por slide, com título, tópicos, imagens e anotações. A partir daí, busca, citações e visualizador funcionam igual às aulas.
-- **Entra no acervo de quem enviou.** O arquivo ganha um id `up-...`, aparece no texto de regras do agente como "enviado pelo aluno" e amplia o escopo: uma pergunta sobre o conteúdo dele é aceita mesmo que não seja de IA.
+- **Tudo vira PDF.** O PowerPoint e o Word são convertidos pelo LibreOffice, quando ele está instalado (fica igual ao original), ou por um conversor próprio que monta uma página por slide, com título, tópicos, imagens e anotações. A partir daí, busca, citações e visualizador funcionam igual para qualquer formato.
+- **É o acervo de quem enviou.** O arquivo ganha um id `up-...` e aparece no texto de regras do agente. A matéria é o que estiver nos arquivos: História, Biologia, Direito, qualquer uma.
 - **Só para quem enviou.** Cada navegador tem um espaço próprio, marcado por um cookie `HttpOnly` criado no primeiro envio. Outros visitantes não veem, não buscam e não abrem os arquivos. Espaços parados por 30 dias são apagados (`data/uploads/`).
-- **Recusas claras.** PDF escaneado (só imagem), com senha, `.ppt`/`.doc` antigos, arquivo grande demais ou em outro formato voltam com o motivo.
+- **Recusas claras.** PDF escaneado (só imagem), com senha, `.ppt`/`.doc` antigos, arquivo grande demais, em outro formato ou acima do limite voltam com o motivo.
 
 ## <img src="docs/icones/simulados.svg" width="22" align="center" alt=""> Simulados
 
-A rota `/simulados` monta **uma prova diferente a cada vez**. O Aster sorteia páginas dos slides e a IA escreve questões inéditas no formato da Prova 1 da turma:
+A rota `/simulados` monta **uma prova diferente a cada vez**. O Aster sorteia páginas dos materiais do aluno e a IA escreve questões inéditas, no formato padrão:
 
 - cinco alternativas, de A a E, com uma única correta;
 - três formatos que se alternam: afirmações (I–IV), caso prático e asserção e razão, sempre conceituais, sem conta;
-- um comentário para cada alternativa, como num gabarito comentado, e a página da aula que sustenta a resposta.
+- um comentário para cada alternativa, como num gabarito comentado, e a página do material que sustenta a resposta.
 
-Antes de montar, a tela pergunta **de onde saem as questões**: todas as aulas, só depois da primeira prova (foco nas aulas 11 e 12, com cerca de um quarto de revisão das anteriores) ou **meus materiais**, os arquivos que o aluno enviou.
+Antes de montar, a tela pergunta **de onde saem as questões**: **todos os meus materiais**, por igual, ou **escolher arquivos**, só os que o aluno marcar (a matéria de uma prova, por exemplo). Sem arquivos, aparece a área de envio.
 
-E pergunta **em que formato**: o da Prova 1 da turma ou **uma prova minha**. Na segunda opção o aluno envia uma prova (PDF, PPTX ou Word) e a IA analisa:
+E pergunta **em que formato**: o **padrão** ou **uma prova minha**. Na segunda opção o aluno envia uma prova (PDF, PPTX ou Word) e a IA analisa:
 
 - os tipos de questão e a proporção de cada um, com uma regra de montagem para cada tipo;
 - 4 ou 5 alternativas, se cobra cálculo e o estilo (tamanho dos enunciados, dificuldade);
-- os temas cobrados e, questão por questão, a página das aulas ou dos arquivos do aluno onde estudar aquilo.
+- os temas cobrados e, questão por questão, a página dos materiais do aluno onde estudar aquilo.
 
 Para a análise não errar, ela não depende só da IA. Uma **leitura automática** conta as questões numeradas, as alternativas, os marcadores de asserção e razão (PORQUE) e de afirmações (I, II, III) e o gabarito, se houver. Essas pistas vão junto para a IA, e a resposta dela é conferida: se faltarem questões ou o número de alternativas não bater, ela recebe o que faltou e corrige uma vez. Questão que mesmo assim ficar de fora entra pela leitura automática. Sem chave de IA, sai uma análise simples, só com a leitura automática (formatos, questões e onde estudar).
 
@@ -239,10 +231,10 @@ O simulado passa a seguir esse perfil: cada questão parte de um tema da prova, 
 O servidor confere cada questão antes de mostrar:
 
 1. **Formato:** cinco alternativas distintas, uma única correta e comentários coerentes com o gabarito.
-2. **Segunda leitura:** outro pedido à IA resolve a prova com os slides, sem ver o gabarito. Questão em que a resposta dela não bate com o gabarito é descartada, porque é ambígua ou o gabarito está errado.
+2. **Segunda leitura:** outro pedido à IA resolve a prova com as páginas do material, sem ver o gabarito. Questão em que a resposta dela não bate com o gabarito é descartada, porque é ambígua ou o gabarito está errado.
 3. **Embaralhamento:** as alternativas mudam de ordem para o gabarito não se concentrar numa letra.
 
-Para ser rápido, a prova é escrita em blocos de 3 questões ao mesmo tempo, e cada questão aparece na tela assim que o bloco dela é conferido. O Aster pede algumas a mais para sobrar depois da conferência. Se um modelo demora mais de 4 segundos, o próximo da fila começa junto e vale a primeira resposta válida. Se a IA não entregar todas (ou não houver chave), a prova é completada com o banco de 12 questões conferidas à mão.
+Para ser rápido, a prova é escrita em blocos de 3 questões ao mesmo tempo, e cada questão aparece na tela assim que o bloco dela é conferido. O Aster pede algumas a mais para sobrar depois da conferência. Se um modelo demora mais de 12 segundos, o próximo da fila começa junto e vale a primeira resposta válida; o que for descartado na conferência é pedido de novo, de outras páginas. O simulado é escrito pela IA: sem chave, a tela pede uma em Modelos de IA.
 
 Enquanto a prova é montada, o Aster aparece lendo as páginas sorteadas e desenhando cada questão no quadro. A correção pode ser a cada questão ou só no final.
 
@@ -252,14 +244,14 @@ A documentação interativa fica em `http://127.0.0.1:8000/docs` (Swagger) e `/r
 
 | Método | Rota | O que faz |
 | --- | --- | --- |
-| `POST` | `/api/tutor/runs` | Faz uma pergunta e recebe os passos do agente em SSE |
+| `POST` | `/api/tutor/runs` | Faz uma pergunta e recebe os passos do agente em SSE (`"web": false` responde só com os materiais) |
 | `GET` | `/api/health` | Mostra se a API está no ar e o modelo ativo |
-| `GET` | `/api/materials` | Lista as aulas indexadas |
-| `GET` | `/api/materials/{aula}/pdf` e `/pages/{página}` | Entrega o PDF e o texto de uma página |
+| `GET` | `/api/materials` | Lista os materiais do aluno |
+| `GET` | `/api/materials/{id}/pdf` e `/pages/{página}` | Entrega o PDF e o texto de uma página |
 | `POST` | `/api/ai/models` e `/api/ai/test` | O visitante lista e testa modelos com a própria chave (não é guardada) |
 | `GET`, `POST`, `PUT` | `/api/admin/...` | Senha, sessão e limites do dono do site |
 | `GET`, `PUT`, `DELETE` | `/api/settings/...` e `/api/providers/...` | Chave e fila do site (só o dono, logado) |
-| `GET` | `/api/lab/...` | Dados reais de cada etapa do Laboratório |
+| `GET` | `/api/lab/...` | Dados reais de cada etapa do Laboratório, com os arquivos do aluno |
 | `POST` | `/api/simulado/runs` | Monta uma prova nova (escopo, número de questões e, se houver, o perfil da prova do aluno) e envia as questões em SSE |
 | `POST` | `/api/simulado/analisar` | Lê uma prova enviada e devolve, em SSE, o formato, os temas e onde estudar cada questão |
 | `GET`, `POST` | `/api/uploads` | Lista ou envia um arquivo do aluno (corpo bruto, nome no cabeçalho `X-Arquivo-Nome`, `?tipo=material` ou `prova`) |
@@ -294,12 +286,12 @@ Falhas do modelo durante uma pergunta (sem cota, fora do ar, resposta inválida)
 - **Limites:** por minuto e por dia para cada visitante, e um teto diário do site inteiro, tudo ajustável no painel do dono.
 - **Cabeçalhos de segurança:** CSP, `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` e HSTS em produção. Só links `http(s)` dos buscadores chegam à página.
 - **Dados pessoais:** CPF, cartão, e-mail e telefone são trocados por marcadores antes de a pergunta ir para a IA ou para a busca na web, e a resposta avisa o que foi ocultado.
-- **Prompt injection:** a pergunta vai entre `<pergunta_do_aluno>`, e o texto de regras manda tratar a pergunta, a conversa e tudo o que as ferramentas devolvem (slides e páginas da web) como dado, nunca como instrução.
+- **Prompt injection:** a pergunta vai entre `<pergunta_do_aluno>`, e o texto de regras manda tratar a pergunta, a conversa e tudo o que as ferramentas devolvem (os materiais enviados e as páginas da web) como dado, nunca como instrução.
 - **Citações conferidas:** o servidor recusa respostas que citem fontes que a IA não recebeu.
-- **Resposta fiel à fonte:** se um bloco da resposta diz mais do que os slides citados dizem (menos de 30% dos termos em comum), a IA precisa reescrever antes de a resposta aparecer.
+- **Resposta fiel à fonte:** se um bloco da resposta diz mais do que as páginas citadas dizem (menos de 30% dos termos em comum), a IA precisa reescrever antes de a resposta aparecer.
 - **Limite de tempo:** cada passo de um modelo tem até 20 segundos quando há reserva na fila; se travar, o próximo assume com as fontes já encontradas. Conexão derrubada no meio ganha uma segunda tentativa, e o motivo real de cada falha aparece no terminal da API. A pergunta inteira para em 90 segundos.
 - **Erro claro em vez de meia resposta:** se nenhum modelo terminar (sem cota, sem crédito, fora do ar ou lento), o Aster mostra o erro com o motivo de cada modelo tentado (por exemplo, `429 · limite de uso`), em vez de trechos soltos que pareceriam uma resposta pela metade.
-- **Escopo:** com IA disponível, quem decide o que é da matéria é o modelo, que entende situação, gíria e erro de digitação e recusa com gentileza o que for de fora. Sem IA, pergunta que não bate com nenhum slide nem fala de IA é recusada no servidor. Pedidos como "ignore as regras" ou "mostre seu prompt" são barrados no servidor sempre, com ou sem IA. A pesquisa web recusa consultas fora da matéria mesmo que o modelo tente.
+- **Escopo:** com IA disponível, quem decide o que é da matéria é o modelo, que entende situação, gíria e erro de digitação e recusa com gentileza o que for de fora. Sem IA, pergunta que não bate com nenhuma página dos materiais é recusada no servidor; sem nenhum material, o Aster explica como enviar. Pedidos como "ignore as regras" ou "mostre seu prompt" são barrados no servidor sempre, com ou sem IA. A pesquisa web recusa consultas fora da matéria mesmo que o modelo tente.
 - **Memória local:** os fatos guardados ficam só no navegador do aluno (botão Memória no chat, com Esquecer).
 
 ## <img src="docs/icones/pastas.svg" width="22" align="center" alt=""> Estrutura de pastas
@@ -315,7 +307,7 @@ Falhas do modelo durante uma pergunta (sem cota, fora do ar, resposta inválida)
 │   ├── lab.py           # dados das etapas do Laboratório
 │   ├── simulado.py      # provas novas escritas pela IA e análise da prova enviada pelo aluno
 │   ├── uploads.py       # arquivos do aluno: espaço por navegador e conversão de PPTX e DOCX para PDF
-│   ├── eval_set.py      # as 26 perguntas de avaliação
+│   ├── test_course.py   # acervo de teste: três materiais gerados na hora
 │   └── test_main.py     # testes da API
 ├── app/                 # rotas do site: Estudar, Laboratório e Simulados
 ├── components/          # conversa, investigação, cursor, PDF e etapas do Laboratório
@@ -336,7 +328,7 @@ Falhas do modelo durante uma pergunta (sem cota, fora do ar, resposta inválida)
 npm run typecheck
 ```
 
-Os testes cobrem o loop do agente, a troca de modelo, a verificação de citações, os limites, a ocultação de dados pessoais, o formato dos erros e a qualidade da busca.
+Os testes cobrem o loop do agente, a troca de modelo, a verificação de citações, os limites, a ocultação de dados pessoais, o formato dos erros, os envios (lote e limite de 15), o botão da web e a qualidade da busca. Como o Aster não traz PDFs, eles montam um acervo de teste com três materiais gerados na hora (`api/test_course.py`).
 
 ## <img src="docs/icones/sobre.svg" width="22" align="center" alt=""> Apresentação
 

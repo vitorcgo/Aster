@@ -25,3 +25,22 @@ export function addFact(facts: string[], fact: string): string[] {
   if (!clean || facts.some((item) => item.toLowerCase() === clean.toLowerCase())) return facts;
   return [...facts, clean].slice(-LIMIT);
 }
+
+/** Botão do chat: o Aster pode ou não complementar com a web (DuckDuckGo, Google, Wikipédia). Ligado por padrão. */
+const WEB_KEY = "aster:web";
+
+export function loadWebSearch(): boolean {
+  try {
+    return localStorage.getItem(WEB_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+export function saveWebSearch(on: boolean) {
+  try {
+    localStorage.setItem(WEB_KEY, on ? "on" : "off");
+  } catch {
+    // sem armazenamento, a escolha vale até fechar a página
+  }
+}

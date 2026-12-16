@@ -84,7 +84,7 @@ export function StageNlp({ question, deep = false }: { question: string; deep?: 
         <span className="nlp-n">6</span>
         <div>
           <h3>Vetorização: o conjunto de termos da busca</h3>
-          <p className="lab-note">Como no Bag-of-Words da p. 13, a ordem some e sobra quais termos aparecem. É isso que o Aster compara com cada trecho das aulas.</p>
+          <p className="lab-note">Como num Bag-of-Words, a ordem some e sobra quais termos aparecem. É isso que o Aster compara com cada trecho dos seus arquivos.</p>
           <div className="token-row">{data.terms.map((term) => <span key={term} className="token is-term">{term}</span>)}</div>
         </div>
       </motion.li>

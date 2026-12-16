@@ -1,4 +1,4 @@
-"""Acervo das aulas: leitura dos PDFs, trechos citáveis e a busca lexical usada pelo agente e pelo Laboratório."""
+"""Acervo do aluno: leitura dos PDFs que ele enviou, trechos citáveis e a busca lexical usada pelo agente e pelo Laboratório."""
 
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ from pathlib import Path
 import pymupdf
 
 ROOT = Path(__file__).resolve().parents[1]
-PRIVATE_MATERIALS = ROOT / "data" / "materials"
 SEARCH_LIMIT = 6
 
 
@@ -57,7 +56,7 @@ class Library:
     key: tuple = ()
 
 
-# Algumas aulas foram exportadas com fontes que trocam ligaduras e acentos por
+# Alguns PDFs são exportados com fontes que trocam ligaduras e acentos por
 # caracteres de outros alfabetos. Corrigimos antes de indexar e de exibir.
 GLYPH_FIXES = str.maketrans({"ﬁ": "fi", "ﬂ": "fl", "ő": "fi", "Ő": "Fi", "Ą": "fi", "ą": "fl", "Ÿ": "ê", "Ů": "—", "Ű": "–", "Ş": "“", "Ť": "”", "Ð": "—", "ł": "“", "ž": "”", "ś": "—"})
 
@@ -80,12 +79,12 @@ STOPWORDS = {"qual", "quais", "como", "para", "uma", "uns", "umas", "que", "dos"
 ALIASES = {"front": "fronten", "back": "backen"}
 
 # Um trecho só é candidato se cobrir metade dos termos da pergunta (ou 3 termos, em perguntas longas).
-# Medido nas 26 perguntas de avaliação: recall@1 subiu de 58% para 65%, e perguntas fora da matéria
+# Medido num conjunto de perguntas com gabarito: recall@1 subiu de 58% para 65%, e perguntas fora da matéria
 # deixam de "encontrar" slides por uma palavra solta.
 MIN_COVERAGE = 0.5
 MIN_MATCHED_TERMS = 3
 # Slide cujo título é quase só o termo perguntado ("Tokenização", "O que é Function Calling?") costuma ser o da
-# definição. Medido nas 26 perguntas: 1º lugar de 65% para 81%, top 3 de 65% para 85%, MRR de 0,71 para 0,84,
+# definição. Medido num conjunto de perguntas com gabarito: 1º lugar de 65% para 81%, top 3 de 65% para 85%, MRR de 0,71 para 0,84,
 # com ganho tanto nas perguntas dos simulados quanto nas de conceitos.
 TIGHT_HEADING_WEIGHT = 2.5
 SECOND_PASSAGE_WEIGHT = 0.25
@@ -108,26 +107,11 @@ def terms(value: str) -> set[str]:
     return {ALIASES.get(term, term) for term in found}
 
 
-def base_material_paths() -> dict[str, Path]:
-    """As aulas da disciplina (na raiz) e os PDFs de data/materials: valem para todo mundo."""
-    paths: dict[str, Path] = {}
-    numbered = [(int(match.group()), path) for path in ROOT.glob("Aula *.pdf") if (match := re.search(r"\d+", path.stem))]
-    for number, path in sorted(numbered):
-        paths[f"aula-{number}"] = path
-    if PRIVATE_MATERIALS.exists():
-        for path in sorted(PRIVATE_MATERIALS.glob("*.pdf")):
-            slug = re.sub(r"[^a-z0-9]+", "-", unicodedata.normalize("NFKD", path.stem.lower()).encode("ascii", "ignore").decode()).strip("-")
-            paths[slug] = path
-    return paths
-
-
 def material_paths() -> dict[str, Path]:
-    """O acervo de quem está consultando: as aulas e os materiais que esse aluno enviou (ids com "up-")."""
+    """O acervo de quem está consultando: só os materiais que esse aluno enviou (ids com "up-")."""
     from api import uploads  # importa aqui: uploads não depende da biblioteca
 
-    paths = base_material_paths()
-    paths.update({document_id: path for document_id, (path, _title) in uploads.material_files().items()})
-    return paths
+    return {document_id: path for document_id, (path, _title) in uploads.material_files().items()}
 
 
 def material_titles() -> dict[str, str]:
@@ -141,12 +125,26 @@ def is_upload(document_id: str) -> bool:
     return document_id.startswith("up-")
 
 
-def document_subject(document: pymupdf.Document) -> str:
-    for block in document[0].get_text("blocks", sort=True):
-        text = clean_pdf_text(block[4])
-        if 12 <= len(text) <= 110 and "Prof." not in text:
+def document_subject(blocks: list[str], boilerplate: set[str]) -> str:
+    """O assunto do arquivo: o primeiro texto de tamanho de título na capa."""
+    for raw in blocks:
+        text = clean_pdf_text(raw)
+        if 12 <= len(text) <= 110 and text not in boilerplate:
             return text
     return ""
+
+
+def repeated_blocks(page_blocks: list[list[str]]) -> set[str]:
+    """Rodapé e cabeçalho que se repetem (nome do professor, da instituição, "Página 3"): não são conteúdo.
+    Vale o texto que aparece em pelo menos metade das páginas, num arquivo de 4 páginas ou mais."""
+    if len(page_blocks) < 4:
+        return set()
+    counts: dict[str, int] = {}
+    for blocks in page_blocks:
+        for text in {re.sub(r"\d+", "#", clean_pdf_text(raw)) for raw in blocks}:
+            if text:
+                counts[text] = counts.get(text, 0) + 1
+    return {text for text, count in counts.items() if count >= len(page_blocks) / 2}
 
 
 @dataclass(frozen=True)
@@ -158,41 +156,40 @@ class _Document:
     heading_terms: dict[str, frozenset[str]]
 
 
-def _read_document(document_id: str, path_text: str, title_override: str, mtime: int, size: int) -> _Document | None:
-    """Lê um PDF uma vez só (por versão do arquivo). As aulas ficam sempre no cache; os arquivos dos alunos
-    ficam num cache à parte, com limite, para muitos envios não tirarem as aulas da memória."""
-    cache = _read_upload if is_upload(document_id) else _read_base
-    return cache(document_id, path_text, title_override, mtime, size)
-
-
-def _read_pdf(document_id: str, path_text: str, title_override: str, _mtime: int, _size: int) -> _Document | None:
+@lru_cache(maxsize=64)
+def _read_document(document_id: str, path_text: str, title_override: str, _mtime: int, _size: int) -> _Document | None:
+    """Lê um PDF uma vez só (por versão do arquivo), com limite: muitos alunos não enchem a memória."""
     path = Path(path_text)
     passages: list[Evidence] = []
     pages: dict[tuple[str, int], PageText] = {}
     try:
         with pymupdf.open(path) as document:
-            subject = document_subject(document)
-            name = title_override or path.stem
-            title = f"{name} · {subject}" if subject and subject != name else name
-            info = {"id": document_id, "title": name, "subject": subject, "pages": document.page_count, "upload": is_upload(document_id)}
-            for page_number, page in enumerate(document, start=1):
-                blocks = page.get_text("blocks", sort=True)
-                heading = clean_pdf_text(blocks[0][4])[:120] if blocks else ""
-                body = [clean_pdf_text(block[4]) for block in blocks if block[4] and "Prof. MSc." not in block[4]]
-                pages[(document_id, page_number)] = PageText(document_id, page_number, heading, "\n".join(line for line in body if line))
-                index = 0
-                for block in blocks:
-                    raw = block[4]
-                    if not raw or "Prof. MSc." in raw:
-                        continue
-                    for paragraph in re.split(r"\n\s*•\s*", raw):
-                        content = clean_pdf_text(paragraph)
-                        for sentence in re.split(r"(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9])", content):
-                            sentence = sentence.strip()
-                            if len(sentence) < 40 or len(sentence) > 600:
-                                continue
-                            passages.append(Evidence(f"{document_id}-p{page_number}-s{index}", document_id, title, page_number, sentence, heading))
-                            index += 1
+            page_blocks = [[block[4] for block in page.get_text("blocks", sort=True) if block[4] and block[4].strip()] for page in document]
+            page_count = document.page_count
+        boilerplate = repeated_blocks(page_blocks)
+
+        def is_content(raw: str) -> bool:
+            return re.sub(r"\d+", "#", clean_pdf_text(raw)) not in boilerplate
+
+        subject = document_subject(page_blocks[0], boilerplate) if page_blocks else ""
+        name = title_override or path.stem
+        title = f"{name} · {subject}" if subject and subject != name else name
+        info = {"id": document_id, "title": name, "subject": subject, "pages": page_count, "upload": is_upload(document_id)}
+        for page_number, all_blocks in enumerate(page_blocks, start=1):
+            blocks = [raw for raw in all_blocks if is_content(raw)]
+            heading = clean_pdf_text(blocks[0])[:120] if blocks else ""
+            body = [clean_pdf_text(raw) for raw in blocks]
+            pages[(document_id, page_number)] = PageText(document_id, page_number, heading, "\n".join(line for line in body if line))
+            index = 0
+            for raw in blocks:
+                for paragraph in re.split(r"\n\s*•\s*", raw):
+                    text = clean_pdf_text(paragraph)
+                    for sentence in re.split(r"(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9])", text):
+                        sentence = sentence.strip()
+                        if len(sentence) < 40 or len(sentence) > 600:
+                            continue
+                        passages.append(Evidence(f"{document_id}-p{page_number}-s{index}", document_id, title, page_number, sentence, heading))
+                        index += 1
     except Exception as error:
         print(f"[aster] não consegui ler {path.name}: {type(error).__name__}: {error}")
         return None
@@ -201,10 +198,6 @@ def _read_pdf(document_id: str, path_text: str, title_override: str, _mtime: int
         {item.id: frozenset(terms(item.quote)) for item in passages},
         {item.id: frozenset(terms(item.heading)) for item in passages},
     )
-
-
-_read_base = lru_cache(maxsize=None)(_read_pdf)
-_read_upload = lru_cache(maxsize=48)(_read_pdf)
 
 
 @lru_cache(maxsize=16)

@@ -3,7 +3,7 @@
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { Icon } from "../Icon";
-import { lectureLabel } from "@/lib/aster";
+import { materialLabel } from "@/lib/aster";
 import { labPost } from "@/lib/lab";
 import { aiPayload } from "@/lib/ai";
 
@@ -69,7 +69,7 @@ export function StageEmbeddings({ question, deep = false }: { question: string; 
             return (
               <motion.g key={item.id} initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: index * 0.04 }} onPointerEnter={() => setHover(item.id)} onPointerLeave={() => setHover(null)} className="embed-point">
                 <circle cx={sx(item.x)} cy={sy(item.y)} r={6 + strength * 6} style={{ fillOpacity: 0.35 + strength * 0.6 }} className={best.includes(item.id) ? "is-best" : ""} />
-                {(hover === item.id || best.includes(item.id)) && <text x={sx(item.x) + 12} y={sy(item.y) + 4}>{lectureLabel(item.document_id, item.page)}</text>}
+                {(hover === item.id || best.includes(item.id)) && <text x={sx(item.x) + 12} y={sy(item.y) + 4}>{materialLabel(item.document_id, item.page)}</text>}
               </motion.g>
             );
           })}
@@ -85,7 +85,7 @@ export function StageEmbeddings({ question, deep = false }: { question: string; 
             return (
               <li key={item.id} className={hover === item.id ? "is-hover" : ""} onPointerEnter={() => setHover(item.id)} onPointerLeave={() => setHover(null)}>
                 <span className="rank-n">{item.semantic_rank}</span>
-                <span className="rank-body"><strong>{lectureLabel(item.document_id, item.page)}</strong> {item.heading}</span>
+                <span className="rank-body"><strong>{materialLabel(item.document_id, item.page)}</strong> {item.heading}</span>
                 {deep && <code>{item.cosine.toFixed(3).replace(".", ",")}</code>}
                 <span className={`rank-move ${moved > 0 ? "up" : moved < 0 ? "down" : ""}`}>{moved > 0 ? `subiu ${moved}` : moved < 0 ? `desceu ${-moved}` : "igual"}</span>
               </li>
