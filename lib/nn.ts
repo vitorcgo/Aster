@@ -85,10 +85,6 @@ export function loss(net: Network, data: Sample[]) {
   return total / data.length;
 }
 
-export function accuracy(net: Network, data: Sample[]) {
-  return data.filter((sample) => (predict(net, sample.x) >= 0.5 ? 1 : 0) === sample.y).length / data.length;
-}
-
 export type Gradients = { weights: number[][][]; biases: number[][] };
 
 /** Backward pass: começa na perda e aplica a regra da cadeia de trás para frente (Aula 3, p. 15). */
@@ -141,27 +137,4 @@ export function trainEpoch(net: Network, data: Sample[], rate: number, batchSize
   let current = net;
   for (const batch of batches(data, batchSize, seed)) current = applyGradients(current, gradients(current, batch), rate);
   return current;
-}
-
-export type Dataset = "xor" | "circle" | "diagonal";
-
-export function makeDataset(kind: Dataset, count = 120, seed = 3): Sample[] {
-  const random = rng(seed);
-  const samples: Sample[] = [];
-  for (let index = 0; index < count; index++) {
-    const x1 = random() * 2 - 1;
-    const x2 = random() * 2 - 1;
-    let y: 0 | 1;
-    if (kind === "xor") {
-      // afasta os pontos dos eixos para os quatro grupos ficarem nítidos
-      const p = [x1 + Math.sign(x1) * 0.15, x2 + Math.sign(x2) * 0.15].map((value) => Math.max(-1, Math.min(1, value))) as [number, number];
-      y = p[0] * p[1] > 0 ? 0 : 1;
-      samples.push({ x: p, y });
-      continue;
-    }
-    if (kind === "circle") y = Math.hypot(x1, x2) < 0.55 ? 1 : 0;
-    else y = x1 + x2 > 0.1 ? 1 : 0;
-    samples.push({ x: [x1, x2], y });
-  }
-  return samples;
 }

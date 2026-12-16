@@ -10,7 +10,7 @@ import pymupdf
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from api import main, security, visitor
+from api import main, security, uploads, visitor
 from api.eval_set import EVAL_SET
 
 router = APIRouter(prefix="/api/lab")
@@ -29,11 +29,13 @@ def _lecture(doc: str, page: int) -> dict:
 def overview():
     lib = main.library()
     per_doc = Counter(item.document_id for item in lib.passages)
-    documents = [{**doc, "passages": per_doc.get(doc["id"], 0)} for doc in lib.documents]
+    # arquivos do aluno: de que formato vieram e como viraram PDF (LibreOffice, conversor do Aster ou PDF original)
+    sent = {meta["id"]: meta for meta in uploads.entries()}
+    documents = [{**doc, "passages": per_doc.get(doc["id"], 0), **({"format": sent[doc["id"]].get("format"), "converted": sent[doc["id"]].get("converted")} if doc["id"] in sent else {})} for doc in lib.documents]
     lengths = [len(item.quote) for item in lib.passages]
     return {
         "documents": documents,
-        "totals": {"documents": len(documents), "pages": len(lib.pages), "passages": len(lib.passages), "avg_chars": round(sum(lengths) / max(1, len(lengths)))},
+        "totals": {"documents": len(documents), "uploads": sum(1 for doc in documents if doc.get("upload")), "pages": len(lib.pages), "passages": len(lib.passages), "avg_chars": round(sum(lengths) / max(1, len(lengths)))},
         "rules": {"min_chars": 40, "max_chars": 600, "split": "frases dentro de cada bloco de texto do slide"},
     }
 
@@ -206,6 +208,12 @@ def _features(row: main.Scored, wanted: set[str]) -> list[float]:
 
 @router.get("/relevance")
 def relevance(candidates: int = Query(15, ge=5, le=30)):
+    # as perguntas de avaliação são sobre as aulas: os arquivos do aluno ficam de fora, para o placar não mudar
+    with uploads.use_space(None):
+        return _relevance(candidates)
+
+
+def _relevance(candidates: int):
     queries = []
     for index, entry in enumerate(EVAL_SET):
         wanted = main.terms(entry["q"])
@@ -239,6 +247,12 @@ def scope(q: str = ""):
 
 @router.get("/evaluation")
 def evaluation():
+    # as perguntas de avaliação são sobre as aulas: os arquivos do aluno ficam de fora, para o placar não mudar
+    with uploads.use_space(None):
+        return _evaluation()
+
+
+def _evaluation():
     results = []
     for entry in EVAL_SET:
         pages: list[tuple[str, int]] = []

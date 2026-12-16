@@ -51,7 +51,6 @@ class Library:
     passages: tuple[Evidence, ...]
     pages: dict[tuple[str, int], PageText]
     documents: tuple[dict, ...]
-    by_id: dict[str, Evidence] = field(default_factory=dict)
     quote_terms: dict[str, frozenset[str]] = field(default_factory=dict)
     heading_terms: dict[str, frozenset[str]] = field(default_factory=dict)
     # o que foi lido (ids, arquivos e versões): identifica o acervo de quem consulta, para os caches
@@ -159,9 +158,14 @@ class _Document:
     heading_terms: dict[str, frozenset[str]]
 
 
-@lru_cache(maxsize=64)
-def _read_document(document_id: str, path_text: str, title_override: str, _mtime: int, _size: int) -> _Document | None:
-    """Lê um PDF uma vez só (por versão do arquivo). As aulas ficam no cache e cada aluno soma só os arquivos dele."""
+def _read_document(document_id: str, path_text: str, title_override: str, mtime: int, size: int) -> _Document | None:
+    """Lê um PDF uma vez só (por versão do arquivo). As aulas ficam sempre no cache; os arquivos dos alunos
+    ficam num cache à parte, com limite, para muitos envios não tirarem as aulas da memória."""
+    cache = _read_upload if is_upload(document_id) else _read_base
+    return cache(document_id, path_text, title_override, mtime, size)
+
+
+def _read_pdf(document_id: str, path_text: str, title_override: str, _mtime: int, _size: int) -> _Document | None:
     path = Path(path_text)
     passages: list[Evidence] = []
     pages: dict[tuple[str, int], PageText] = {}
@@ -199,6 +203,10 @@ def _read_document(document_id: str, path_text: str, title_override: str, _mtime
     )
 
 
+_read_base = lru_cache(maxsize=None)(_read_pdf)
+_read_upload = lru_cache(maxsize=48)(_read_pdf)
+
+
 @lru_cache(maxsize=16)
 def _build_library(signature: tuple[tuple, ...]) -> Library:
     passages: list[Evidence] = []
@@ -217,7 +225,7 @@ def _build_library(signature: tuple[tuple, ...]) -> Library:
         pages.update(read.pages)
         quote_terms.update(read.quote_terms)
         heading_terms.update(read.heading_terms)
-    return Library(tuple(passages), pages, tuple(documents), {item.id: item for item in passages}, quote_terms, heading_terms, signature)
+    return Library(tuple(passages), pages, tuple(documents), quote_terms, heading_terms, signature)
 
 
 _library_lock = threading.Lock()
@@ -295,11 +303,6 @@ def search(query: str, document_id: str | None = None, limit: int = SEARCH_LIMIT
 def search_relaxed(query: str, document_id: str | None = None, limit: int = SEARCH_LIMIT) -> list[Evidence]:
     """Segunda tentativa de uma consulta longa que não achou nada: aceita trechos com pelo menos 2 termos dela."""
     return [row.item for row in rank_candidates(query, document_id, limit, relaxed=True)]
-
-
-# Mantido para quem chama a busca simples (modo local e simulados).
-def retrieve(question: str, limit: int = 3) -> list[Evidence]:
-    return search(question, limit=limit)
 
 
 def page_passages(document_id: str, page: int) -> list[Evidence]:

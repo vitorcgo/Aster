@@ -1163,3 +1163,75 @@ class UploadsTest(unittest.TestCase):
         self.assertEqual(result["questoes"][1]["estudar"]["page"], 4)
         self.assertEqual(result["temas"][0]["estudar"]["page"], 3)
         simulado.ExamProfile(**result["perfil"])
+
+
+SAMPLE_EXAM = """[página 1]
+Prova 1 de História
+Data: 12/05/2024
+1. A Queda da Bastilha, em 1789, é considerada marco inicial porque:
+a) simbolizava o absolutismo
+b) era o palácio do rei
+c) guardava o tesouro
+d) era uma igreja
+Questão 2
+Analise as afirmações sobre o Terror:
+I. Foi liderado pelos jacobinos.
+II. Durou até 1815.
+III. Usou a guilhotina.
+a) I
+b) I e III
+c) II
+d) II e III
+3) A revolução foi burguesa PORQUE a burguesia liderou o Terceiro Estado.
+a) As duas são verdadeiras e a segunda justifica
+b) As duas são verdadeiras e a segunda não justifica
+c) A primeira é verdadeira e a segunda é falsa
+d) A primeira é falsa e a segunda verdadeira
+Gabarito: 1-A 2-B 3-A
+"""
+
+
+class ExamAnalysisTest(unittest.TestCase):
+    """A análise da prova não depende só da IA: a leitura automática confere, completa e dá uma segunda chance."""
+
+    def test_automatic_reading_counts_questions_options_formats_and_key(self):
+        from api import simulado
+        hints = simulado.exam_hints(SAMPLE_EXAM)
+        self.assertEqual([question["numero"] for question in hints["questoes"]], [1, 2, 3])
+        self.assertEqual(hints["alternativas"], 4)
+        self.assertEqual(hints["gabarito"], {1: "A", 2: "B", 3: "A"})
+        self.assertEqual([(question["afirmacoes"], question["assercao"]) for question in hints["questoes"]], [(False, False), (True, False), (False, True)])
+
+    def test_model_gets_a_second_chance_and_skipped_questions_are_filled_in(self):
+        from api import simulado
+        incomplete = {"titulo": "Prova 1", "alternativas": 5, "formatos": [{"nome": "Direta", "regra": "Pergunta direta sobre um fato do conteúdo.", "questoes": [1]}],
+                      "temas": ["Bastilha"], "questoes": [{"numero": 1, "resumo": "Marco inicial", "formato": "Direta", "tema": "Bastilha"}]}
+        fixed = {**incomplete, "alternativas": 4, "questoes": incomplete["questoes"] + [{"numero": 2, "resumo": "Terror", "formato": "Direta", "tema": "Terror"}]}
+        session = MagicMock()
+        session.step.side_effect = [turn(("registrar_analise", incomplete)), turn(("registrar_analise", fixed))]
+        with patch("api.simulado.make_session", return_value=session), patch("api.main.agent_models", return_value=(MagicMock(provider="gemini", model="m"),)), patch("api.main.provider_key", return_value="k"):
+            result, _ = simulado.analyze_exam(SAMPLE_EXAM)
+        # a primeira resposta voltou com o que faltava (questões 2 e 3, e 4 alternativas, não 5)
+        feedback = session.add_results.call_args[0][0][0][1]["corrija"]
+        self.assertTrue(any("2, 3" in problem for problem in feedback))
+        self.assertEqual(session.step.call_count, 2)
+        self.assertEqual(result["perfil"]["alternativas"], 4)
+        # a 3 a IA pulou de novo: entra pela leitura automática, com o gabarito da prova
+        self.assertEqual([question["numero"] for question in result["questoes"]], [1, 2, 3])
+        self.assertTrue(result["questoes"][2]["automatica"])
+        self.assertEqual(result["questoes"][0]["gabarito"], "A")
+
+    def test_without_ai_the_route_still_returns_a_simple_analysis(self):
+        import tempfile
+        from api import uploads
+        with tempfile.TemporaryDirectory() as folder, patch.object(uploads, "UPLOADS", Path(folder)), patch("api.main.agent_models", return_value=()), \
+                patch("api.uploads.soffice_to_pdf", return_value=None), patch("api.simulado.uploads.pdf_text", return_value=SAMPLE_EXAM):
+            uploads.upload_limiter.reset()
+            client = TestClient(app, headers={"X-Aster-Upload": "1"})
+            sent = client.post("/api/uploads?tipo=prova", content=make_pptx(HISTORY_SLIDES), headers={"X-Arquivo-Nome": "prova.pptx"})
+            events = parse_events(client.post("/api/simulado/analisar", json={"prova": sent.json()["file"]["id"]}))
+        self.assertEqual([event["type"] for event in events], ["reading", "analysis"])
+        analysis = events[1]["data"]
+        self.assertTrue(analysis["simples"])
+        self.assertEqual(analysis["perfil"]["alternativas"], 4)
+        self.assertEqual(len(analysis["questoes"]), 3)

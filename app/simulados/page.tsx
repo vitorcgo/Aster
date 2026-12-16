@@ -32,7 +32,9 @@ type Analysis = {
   perfil: Profile;
   prova: Upload;
   model?: string | null;
-  questoes: { numero: number; resumo: string; formato: string; tema: string; gabarito: string; estudar: Place }[];
+  /** feita só pela leitura automática, sem IA */
+  simples?: boolean;
+  questoes: { numero: number; resumo: string; formato: string; tema: string; gabarito: string; estudar: Place; automatica?: boolean }[];
   temas: { tema: string; estudar: Place }[];
 };
 
@@ -42,8 +44,15 @@ function savedAnalyses(): Record<string, Analysis> {
   try { return JSON.parse(localStorage.getItem(ANALYSIS_KEY) ?? "{}") ?? {}; } catch { return {}; }
 }
 
+/** A chave leva a hora do envio: uma prova nova com o mesmo nome (mesmo id) não herda a análise da antiga. */
+const analysisKey = (exam: Pick<Upload, "id" | "created">) => `${exam.id}@${Math.round(exam.created)}`;
+
 function keepAnalysis(analysis: Analysis) {
-  try { localStorage.setItem(ANALYSIS_KEY, JSON.stringify({ ...savedAnalyses(), [analysis.prova.id]: analysis })); } catch { /* vale só nesta aba */ }
+  try {
+    // guarda só as 8 mais recentes
+    const kept = Object.entries(savedAnalyses()).slice(-7);
+    localStorage.setItem(ANALYSIS_KEY, JSON.stringify({ ...Object.fromEntries(kept), [analysisKey(analysis.prova)]: analysis }));
+  } catch { /* vale só nesta aba */ }
 }
 
 const studyHref = (place: NonNullable<Place>, query: string) => `/?source=${place.document_id}&page=${place.page}&q=${encodeURIComponent(query)}`;
@@ -119,6 +128,7 @@ function ExamAnalysis({ analysis, onRedo }: { analysis: Analysis; onRedo: () => 
       <div className="exam-mix" role="img" aria-label={perfil.formatos.map((item) => `${item.nome}: ${Math.round((item.peso / total) * 100)}%`).join(", ")}>
         {perfil.formatos.map((item, position) => <span key={item.nome} className={`mix-${position % 4}`} style={{ flexGrow: item.peso }} title={item.regra}>{item.nome} <b>{Math.round((item.peso / total) * 100)}%</b></span>)}
       </div>
+      {analysis.simples && <p className="exam-style is-simple">Análise simples, feita sem IA: formatos pelos marcadores da prova e onde estudar pela busca. Com uma chave de IA, clique em Analisar de novo para ter o estilo, os temas e as regras de cada formato.</p>}
       {perfil.estilo && <p className="exam-style">{perfil.estilo}</p>}
       {temas.length > 0 && (
         <div className="exam-topics">
@@ -136,7 +146,7 @@ function ExamAnalysis({ analysis, onRedo }: { analysis: Analysis; onRedo: () => 
           {questoes.map((question) => (
             <li key={question.numero}>
               <b>{question.numero}</b>
-              <span><span>{question.resumo}</span><small>{question.formato}{question.tema ? ` · ${question.tema}` : ""}{question.gabarito ? ` · gabarito ${question.gabarito}` : ""}</small></span>
+              <span><span>{question.resumo}</span><small>{[question.formato, question.tema, question.gabarito && `gabarito ${question.gabarito}`, question.automatica && "achada pela leitura automática"].filter(Boolean).join(" · ")}</small></span>
               {question.estudar ? <Link className="secondary-button small-link" href={studyHref(question.estudar, question.tema || question.resumo)}><Icon name="page" size={14} />{lectureLabel(question.estudar.document_id, question.estudar.page)}</Link> : <small className="exam-missing">fora do acervo</small>}
             </li>
           ))}
@@ -170,6 +180,7 @@ export default function Simulados() {
   const [note, setNote] = useState("");
   const [model, setModel] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [verified, setVerified] = useState(false);
   const [cursor, setCursor] = useState<CursorState>(null);
   const [index, setIndex] = useState(0);
@@ -194,7 +205,7 @@ export default function Simulados() {
   const analyze = useCallback(async (exam: Upload, force = false) => {
     setExamId(exam.id);
     setAnalysisError("");
-    const cached = savedAnalyses()[exam.id];
+    const cached = savedAnalyses()[analysisKey(exam)];
     if (cached && !force) { setAnalysis(cached); return; }
     setAnalysis(null);
     setAnalyzing(true);
@@ -265,7 +276,7 @@ export default function Simulados() {
     abort.current = controller;
     const alive = () => token === run.current;
     forgetDrawn((target) => target.startsWith("sim-"));
-    setSlots([]); setDeck([]); setReady(false); setNote(""); setModel(null); setCursor(null); setChecking(false); setVerified(false);
+    setSlots([]); setDeck([]); setReady(false); setNote(""); setModel(null); setCursor(null); setChecking(false); setVerified(false); setFailed(false);
     setPhase("building");
 
     const written: Item[] = [];
@@ -345,6 +356,7 @@ export default function Simulados() {
       // com os materiais do aluno ou a prova dele, o banco (das aulas, no formato da Prova 1) não combina
       if (!written.length) {
         setNote(failure || "A IA não conseguiu escrever a prova agora. Tente de novo.");
+        setFailed(true);
         setCursor(null);
         return;
       }
@@ -546,9 +558,9 @@ export default function Simulados() {
           {phase === "building" && (
             <motion.section key="building" className="quiz-panel quiz-build" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.4, ease }} aria-live="polite">
               <header className="build-head">
-                <Mascot mood={ready ? "success" : "writing"} size={54} />
+                <Mascot mood={failed ? "idle" : ready ? "success" : "writing"} size={54} />
                 <div>
-                  <h2 data-cursor="build-title">{ready ? "Prova pronta." : deck.length ? "Escrevendo as questões" : checking ? "Conferindo o gabarito" : slots.length ? "Lendo os slides sorteados" : "Sorteando as páginas"}</h2>
+                  <h2 data-cursor="build-title">{failed ? "Não deu desta vez." : ready ? "Prova pronta." : deck.length ? "Escrevendo as questões" : checking ? "Conferindo o gabarito" : slots.length ? "Lendo os slides sorteados" : "Sorteando as páginas"}</h2>
                   <p>{ready ? `${deck.length} questões${model ? `, escritas com ${model}` : ""}${verified ? ". Gabarito conferido numa segunda leitura" : ""}.` : `${scope === "recentes" ? "Só depois da primeira prova" : scope === "meus" ? "Seus materiais" : "Todas as aulas"} · ${count} questões ${formatLabel}`}</p>
                 </div>
                 <span className="build-count"><b>{deck.length}</b> de {count}</span>
@@ -583,7 +595,9 @@ export default function Simulados() {
               </ol>
               {note && <p className="build-note">{note}</p>}
               <div className="quiz-actions">
-                <button type="button" className="primary-button" data-cursor="start-exam" onClick={() => begin(deck)} disabled={!ready}>Começar a prova<Icon name="right" size={18} /></button>
+                {failed
+                  ? <button type="button" className="primary-button" onClick={build}>Tentar de novo<Icon name="replay" size={18} /></button>
+                  : <button type="button" className="primary-button" data-cursor="start-exam" onClick={() => begin(deck)} disabled={!ready}>Começar a prova<Icon name="right" size={18} /></button>}
                 <button type="button" className="secondary-button" onClick={leave}>Cancelar</button>
               </div>
             </motion.section>

@@ -17,10 +17,6 @@ export function drawEase(t: number) {
 
 const drawn = new Set<string>();
 
-export function markDrawn(target: string) {
-  drawn.add(target);
-}
-
 export function forgetDrawn(match: (target: string) => boolean) {
   for (const target of Array.from(drawn)) if (match(target)) drawn.delete(target);
 }

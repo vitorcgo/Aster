@@ -3,7 +3,6 @@
  * Regra da casa: cada animação conta um acontecimento real e termina sozinha; nada fica piscando parado.
  */
 export const ease = [0.23, 1, 0.32, 1] as const;
-export const easeInOut = [0.77, 0, 0.175, 1] as const;
 
 export const spring = {
   /** troca de aba, pílulas, coisas pequenas que precisam responder rápido */

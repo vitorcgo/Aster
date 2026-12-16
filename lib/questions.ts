@@ -10,8 +10,6 @@ export type Question = {
   source: { document_id: string; page: number; query: string };
 };
 
-export const LEVEL_LABEL: Record<Level, string> = { facil: "Fácil", medio: "Médio", dificil: "Difícil" };
-
 /** Cada gabarito foi conferido na página indicada do PDF da aula. */
 export const QUESTIONS: Question[] = [
   {

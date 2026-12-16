@@ -1691,3 +1691,13 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
   .exam-questions li { flex-wrap: wrap; }
   .exam-mix { flex-direction: column; }
 }
+.exam-style.is-simple { padding: 8px 10px; border-radius: 10px; background: var(--roof-soft); color: var(--roof-light); }
+.uploads-path ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; list-style: none; margin: 0; padding: 0; }
+.uploads-path button { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 10px; border-radius: 12px; text-align: left; background: var(--glass-tint); border: 1px solid var(--glass-line-soft); transition: background-color 140ms ease, border-color 140ms ease; }
+.uploads-path button:hover { background: var(--glass-tint-2); border-color: var(--lime-line); }
+.path-steps { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.path-steps b { font-size: 14.5px; font-weight: 620; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.path-steps small { font-size: 13px; color: var(--on-sky-2); }
+.path-steps small i { font-style: normal; color: var(--lime); padding: 0 2px; }
+.path-steps .path-how { color: var(--on-sky-3); }
+.path-steps code { font-family: var(--font-mono); font-size: 12px; color: var(--lime); }

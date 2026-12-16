@@ -196,7 +196,7 @@ A rota `/laboratorio` mostra o caminho de uma pergunta dentro do Aster, com os d
 
 | # | Etapa | Em linguagem simples | Aula |
 | --- | --- | --- | --- |
-| 1 | Ingestão e chunking | Ler as aulas e cortar em pedacinhos com endereço | Aula 6, p. 33-34 |
+| 1 | Ingestão e chunking | Ler as aulas (e os arquivos que o aluno enviou: PPTX e DOCX viram PDF antes) e cortar em pedacinhos com endereço | Aula 6, p. 33-34 |
 | 2 | PLN da pergunta | Limpar a pergunta e ficar só com as palavras-chave | Aula 4, p. 6-9 |
 | 3 | Busca e ranking | Dar nota a cada trecho | Aula 6, p. 24 |
 | 4 | Embeddings | Buscar pelo sentido, com vetores reais do `gemini-embedding-001` | Aula 6, p. 25-27 |
@@ -205,7 +205,7 @@ A rota `/laboratorio` mostra o caminho de uma pergunta dentro do Aster, com os d
 | 7 | Streaming com SSE | Os eventos chegando um a um, com o tempo de cada | Aula 7, p. 16-22 |
 | 8 | Avaliação | Anéis e placar das 26 perguntas, com recall, precisão e MRR num bloco técnico | Aula 2, p. 31-33 |
 
-Quando o Aster cita uma página coberta por uma etapa, a resposta oferece abri-la no Laboratório.
+Quando o Aster cita uma página coberta por uma etapa, a resposta oferece abri-la no Laboratório. A busca, os embeddings e o agente do Laboratório usam também os arquivos que o aluno enviou; a avaliação e o treino da rede usam só as aulas, para o placar das 26 perguntas não mudar.
 
 ## <img src="docs/icones/busca.svg" width="22" align="center" alt=""> Seus arquivos
 
@@ -231,6 +231,8 @@ E pergunta **em que formato**: o da Prova 1 da turma ou **uma prova minha**. Na 
 - os tipos de questão e a proporção de cada um, com uma regra de montagem para cada tipo;
 - 4 ou 5 alternativas, se cobra cálculo e o estilo (tamanho dos enunciados, dificuldade);
 - os temas cobrados e, questão por questão, a página das aulas ou dos arquivos do aluno onde estudar aquilo.
+
+Para a análise não errar, ela não depende só da IA. Uma **leitura automática** conta as questões numeradas, as alternativas, os marcadores de asserção e razão (PORQUE) e de afirmações (I, II, III) e o gabarito, se houver. Essas pistas vão junto para a IA, e a resposta dela é conferida: se faltarem questões ou o número de alternativas não bater, ela recebe o que faltou e corrige uma vez. Questão que mesmo assim ficar de fora entra pela leitura automática. Sem chave de IA, sai uma análise simples, só com a leitura automática (formatos, questões e onde estudar).
 
 O simulado passa a seguir esse perfil: cada questão parte de um tema da prova, a página vem da busca por esse tema, e o formato e o número de alternativas são os da prova enviada. A análise fica guardada no navegador, para não pagar de novo.
 

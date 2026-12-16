@@ -107,9 +107,9 @@ export type Talk = { plain: string; say: string; like: string; point: string[] }
 export const TALK: Record<StageId, Talk> = {
   ingestao: {
     plain: "Ler as aulas",
-    say: "O Aster lê as 12 aulas e corta o texto em pedacinhos. Cada pedacinho guarda de onde veio.",
+    say: "O Aster lê as 12 aulas, e os PDFs, slides e textos que o aluno enviar, e corta tudo em pedacinhos. Cada pedacinho guarda de onde veio.",
     like: "É como recortar o livro em fichas de estudo e anotar no verso de onde cada uma saiu.",
-    point: ["Os números do acervo: quantas aulas, páginas e trechos", "O texto cru de uma página e os trechos que saíram dela", "O id de cada trecho: é ele que vira a citação na resposta"],
+    point: ["Os números do acervo: quantas aulas, páginas e trechos", "Se houver arquivos enviados: o PowerPoint vira PDF e depois trechos, como as aulas", "O texto cru de uma página e os trechos que saíram dela", "O id de cada trecho: é ele que vira a citação na resposta"],
   },
   pln: {
     plain: "Entender a pergunta",

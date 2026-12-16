@@ -6,7 +6,40 @@ import { Icon } from "@/components/Icon";
 import { lectureLabel } from "@/lib/aster";
 import { labGet, type SearchResult } from "@/lib/lab";
 
-type Overview = { documents: { id: string; subject: string; pages: number; passages: number }[]; totals: { documents: number; pages: number; passages: number; avg_chars: number }; rules: { min_chars: number; max_chars: number } };
+type Doc = { id: string; title: string; subject: string; pages: number; passages: number; upload?: boolean; format?: string; converted?: string };
+type Overview = { documents: Doc[]; totals: { documents: number; uploads?: number; pages: number; passages: number; avg_chars: number }; rules: { min_chars: number; max_chars: number } };
+
+const CONVERTED: Record<string, string> = {
+  original: "já era PDF: lido direto",
+  libreoffice: "convertido em PDF pelo LibreOffice, igual ao original",
+  aster: "convertido em PDF pelo Aster: uma página por slide, com título, tópicos e imagens",
+};
+
+/** Os arquivos que o aluno enviou passam pelo mesmo caminho das aulas, com um passo a mais quando não são PDF. */
+function UploadsPath({ documents, deep, onInspect }: { documents: Doc[]; deep: boolean; onInspect: (doc: Doc) => void }) {
+  return (
+    <motion.figure className="lab-card uploads-path" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}>
+      <figcaption>Seus arquivos entram no mesmo acervo. PowerPoint e Word viram PDF antes, para a busca e as citações funcionarem igual.</figcaption>
+      <ul>
+        {documents.map((doc) => (
+          <li key={doc.id}>
+            <button type="button" onClick={() => onInspect(doc)} aria-label={`Inspecionar ${doc.title}`}>
+              <span className="upload-format" data-format={doc.format}>{doc.format === "PowerPoint" ? "PPTX" : doc.format === "Word" ? "DOCX" : "PDF"}</span>
+              <span className="path-steps">
+                <b>{doc.title}</b>
+                <small>
+                  {doc.format && doc.format !== "PDF" && <>{doc.format} <i>→</i> PDF <i>→</i> </>}
+                  {doc.pages} {doc.pages === 1 ? "página" : "páginas"} <i>→</i> {doc.passages} trechos
+                </small>
+                {deep && doc.converted && <small className="path-how">{CONVERTED[doc.converted] ?? doc.converted}. Ids começam com <code>{doc.id}-p</code>.</small>}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </motion.figure>
+  );
+}
 type PageDetail = { document_id: string; page: number; heading: string; raw: string; clean: string; fixes: { from: string; to: string; count: number }[]; passages: { id: string; quote: string; chars: number }[] };
 
 // sem a flag g: com ela, .test() guarda posição entre chamadas e erra metade das marcações
@@ -35,6 +68,9 @@ export function StageIngest({ search, deep = false }: { search: SearchResult | n
   }, [target]);
 
   const max = Math.max(1, ...(overview?.documents.map((doc) => doc.passages) ?? [1]));
+  const mine = overview?.documents.filter((doc) => doc.upload) ?? [];
+  const lectures = (overview?.totals.documents ?? 0) - mine.length;
+  const inspect = (doc: Doc) => setTarget({ doc: doc.id, page: Math.min(doc.upload ? 1 : 3, doc.pages) });
 
   return (
     <div className="stage-grid">
@@ -42,12 +78,13 @@ export function StageIngest({ search, deep = false }: { search: SearchResult | n
       {overview && (
         <div className={`ingest-flow ${deep ? "" : "is-simple"}`}>
           {(deep ? [
-            { value: overview.totals.documents, label: "PDFs das aulas" },
+            { value: lectures, label: "PDFs das aulas" },
+            ...(mine.length ? [{ value: mine.length, label: mine.length === 1 ? "arquivo seu" : "arquivos seus" }] : []),
             { value: overview.totals.pages, label: "páginas lidas pelo PyMuPDF" },
             { value: overview.totals.passages, label: "trechos com id" },
             { value: overview.totals.avg_chars, label: "caracteres por trecho, em média" },
           ] : [
-            { value: overview.totals.documents, label: "aulas em PDF" },
+            { value: overview.totals.documents, label: mine.length ? `aulas e arquivos seus` : "aulas em PDF" },
             { value: overview.totals.pages, label: "páginas lidas" },
             { value: overview.totals.passages, label: "pedacinhos de texto" },
           ]).map((item, index) => (
@@ -58,6 +95,8 @@ export function StageIngest({ search, deep = false }: { search: SearchResult | n
           ))}
         </div>
       )}
+
+      {mine.length > 0 && <UploadsPath documents={mine} deep={deep} onInspect={inspect} />}
 
       {/* simples: um pedacinho de verdade e o "endereço" que vira a citação na resposta */}
       {!deep && detail?.passages[0] && (
@@ -70,11 +109,11 @@ export function StageIngest({ search, deep = false }: { search: SearchResult | n
 
       {deep && overview && (
         <figure className="lab-card">
-          <figcaption>Trechos por aula. Clique para inspecionar a primeira página com texto.</figcaption>
+          <figcaption>Trechos por {mine.length ? "aula e arquivo" : "aula"}. Clique para inspecionar uma página.</figcaption>
           <ul className="doc-bars">
             {overview.documents.map((doc, index) => (
               <li key={doc.id}>
-                <button type="button" onClick={() => setTarget({ doc: doc.id, page: 3 })} aria-label={`Inspecionar ${doc.id}`}>
+                <button type="button" onClick={() => inspect(doc)} aria-label={`Inspecionar ${doc.upload ? doc.title : doc.id}`}>
                   <span className="doc-bar-label">{lectureLabel(doc.id)}</span>
                   <span className="doc-bar-track"><motion.i initial={{ scaleX: 0 }} animate={{ scaleX: doc.passages / max }} transition={{ delay: 0.3 + index * 0.04, duration: 0.6, ease: [0.23, 1, 0.32, 1] }} /></span>
                   <span className="doc-bar-value">{doc.passages}</span>
@@ -90,7 +129,7 @@ export function StageIngest({ search, deep = false }: { search: SearchResult | n
         <div className="ingest-page">
           <div className="lab-card">
             <h3>{lectureLabel(detail.document_id, detail.page)}: texto extraído do PDF</h3>
-            <p className="lab-note">Algumas aulas foram exportadas com fontes que trocam “fi” e “ê” por outros caracteres. {detail.fixes.length ? `Nesta página: ${detail.fixes.map((fix) => `${fix.from} → ${fix.to} (${fix.count}×)`).join(", ")}.` : "Esta página não tem caracteres corrompidos."}</p>
+            <p className="lab-note">{detail.document_id.startsWith("up-") ? "Arquivo enviado por você. " : ""}Algumas aulas foram exportadas com fontes que trocam “fi” e “ê” por outros caracteres. {detail.fixes.length ? `Nesta página: ${detail.fixes.map((fix) => `${fix.from} → ${fix.to} (${fix.count}×)`).join(", ")}.` : "Esta página não tem caracteres corrompidos."}</p>
             <pre className="raw-text">{markRaw(detail.raw)}</pre>
           </div>
           <div className="lab-card">

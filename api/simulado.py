@@ -654,6 +654,101 @@ ANALYSIS_TOOL: dict[str, Any] = {
 }
 
 
+QUESTION_LINE = re.compile(r"^\s*(?:quest[aã]o\s*(?:n[º°o.]\s*)?)?(\d{1,2})\s*(?:[).:\-–]|$)\s*(.*)$", re.I)
+OPTION_LINE = re.compile(r"^\s*\(?([a-eA-E])\s*[).\-–]\s+\S")
+ROMAN_LINE = re.compile(r"^\s*(I{1,3}|IV|V)\s*[).\-–]\s+\S")
+ANSWER_KEY = re.compile(r"\b(\d{1,2})\s*[-–:.)]\s*\(?([A-Ea-e])\)?(?![a-zà-ú])")
+
+
+def exam_hints(text: str) -> dict:
+    """Leitura automática da prova, sem IA: questões numeradas em sequência, alternativas, marcadores de formato
+    e gabarito. Serve de pista para a IA e de conferência da resposta dela."""
+    lines = [line for line in text.splitlines() if not line.startswith("[página ")]
+    questions: list[dict] = []
+    key_at = next((index for index, line in enumerate(lines) if re.match(r"\s*gabarito", line, re.I)), None)
+    body = lines[:key_at] if key_at is not None else lines
+    for line in body:
+        match = QUESTION_LINE.match(line)
+        # só vale a próxima da sequência (1, 2, 3...): números soltos (anos, páginas, itens) não contam
+        if match and int(match.group(1)) == len(questions) + 1 and not OPTION_LINE.match(line):
+            questions.append({"numero": len(questions) + 1, "texto": match.group(2).strip(), "letras": [], "romanos": 0})
+            continue
+        if not questions:
+            continue
+        current = questions[-1]
+        option = OPTION_LINE.match(line)
+        if option:
+            current["letras"].append(option.group(1).lower())
+        elif ROMAN_LINE.match(line):
+            current["romanos"] += 1
+        elif len(current["texto"]) < 600 and not current["letras"]:
+            current["texto"] = f"{current['texto']} {line.strip()}".strip()
+    counts = []
+    for question in questions:
+        letters = question["letras"]
+        size = 0
+        while size < len(letters) and letters[size] == "abcde"[size]:
+            size += 1
+        question["alternativas"] = size
+        question["assercao"] = "PORQUE" in question["texto"] or bool(re.search(r"asser[cç][aã]o.*raz[aã]o", question["texto"], re.I))
+        question["afirmacoes"] = question["romanos"] >= 2 or bool(re.search(r"\bI\b.*\bII\b", question["texto"]))
+        if size in (4, 5):
+            counts.append(size)
+    options = max((4, 5), key=counts.count) if counts else 0
+    confident = bool(counts) and counts.count(options) >= max(2, 0.6 * len(questions))
+    answers = {}
+    if key_at is not None:
+        for number, letter in ANSWER_KEY.findall(" ".join(lines[key_at:])):
+            if 1 <= int(number) <= len(questions):
+                answers.setdefault(int(number), letter.upper())
+    return {"questoes": questions, "alternativas": options if confident else 0, "gabarito": answers}
+
+
+def hints_text(hints: dict) -> str:
+    questions = hints["questoes"]
+    if not questions:
+        return "A leitura automática não achou questões numeradas; conte você mesmo."
+    parts = [f"A leitura automática achou {len(questions)} questões numeradas (1 a {len(questions)}). Confira: liste todas, sem pular nenhuma."]
+    if hints["alternativas"]:
+        parts.append(f"A maioria tem {hints['alternativas']} alternativas.")
+    assertion = [str(question["numero"]) for question in questions if question["assercao"]]
+    statements = [str(question["numero"]) for question in questions if question["afirmacoes"]]
+    if assertion:
+        parts.append(f"Parecem asserção e razão (têm PORQUE): {', '.join(assertion)}.")
+    if statements:
+        parts.append(f"Parecem ter afirmações numeradas em romanos: {', '.join(statements)}.")
+    if hints["gabarito"]:
+        parts.append("A prova traz gabarito: " + ", ".join(f"{number}-{letter}" for number, letter in sorted(hints["gabarito"].items())) + ".")
+    return " ".join(parts)
+
+
+def heuristic_analysis(hints: dict, title: str) -> dict | None:
+    """Análise simples, sem IA: o formato vem dos marcadores e cada questão ganha onde estudar pela busca."""
+    questions = hints["questoes"]
+    if not questions:
+        return None
+    kinds = {"assercao": [], "afirmacoes": [], "caso": []}
+    for question in questions:
+        kinds["assercao" if question["assercao"] else "afirmacoes" if question["afirmacoes"] else "caso"].append(question["numero"])
+    names = {"assercao": "Asserção e razão", "afirmacoes": "Afirmações (I–IV)", "caso": "Pergunta direta ou caso"}
+    rules = {"assercao": FORMATS["assercao"]["rule"], "afirmacoes": FORMATS["afirmacoes"]["rule"],
+             "caso": "Pergunta direta ou situação curta sobre um conceito do conteúdo, com uma única alternativa correta."}
+    formats = [{"nome": names[kind], "regra": rules[kind], "ordem_fixa": kind == "assercao", "questoes": numbers} for kind, numbers in kinds.items() if numbers]
+    listed = [{"numero": question["numero"], "resumo": question["texto"][:200], "formato": names[next(kind for kind, numbers in kinds.items() if question["numero"] in numbers)], "tema": ""} for question in questions]
+    result = read_analysis({"titulo": title, "alternativas": hints["alternativas"] or 5, "formatos": formats, "temas": [], "questoes": listed}, hints)
+    if result:
+        result["simples"] = True
+    return result
+
+
+def where_to_study(topic: str, summary: str, original: str) -> dict | None:
+    """Onde estudar uma questão: pelo tema e o resumo; se não achar, pelo texto da própria questão."""
+    for query in (f"{topic} {summary}".strip(), topic, original[:300]):
+        if query and (found := study_page(query)):
+            return found
+    return None
+
+
 def study_page(query: str) -> dict | None:
     """Onde estudar um tema: a página do acervo (aulas e materiais do aluno) que mais trata dele."""
     rows = rank_candidates(query, limit=1, per_page_limit=1) or rank_candidates(query, limit=1, per_page_limit=1, relaxed=True)
@@ -663,8 +758,11 @@ def study_page(query: str) -> dict | None:
     return {"document_id": item.document_id, "page": item.page, "heading": item.heading, "title": item.title}
 
 
-def read_analysis(arguments: dict) -> dict | None:
-    """Confere o que a IA devolveu e monta o perfil da prova, as questões e onde estudar cada uma."""
+def read_analysis(arguments: dict, hints: dict | None = None) -> dict | None:
+    """Confere o que a IA devolveu e monta o perfil da prova, as questões e onde estudar cada uma.
+    Com as pistas da leitura automática: completa questões que a IA pulou, acerta o número de alternativas
+    quando a contagem é clara e usa o gabarito impresso na prova."""
+    hints = hints or {"questoes": [], "alternativas": 0, "gabarito": {}}
     raw_formats = [entry for entry in arguments.get("formatos") or [] if isinstance(entry, dict)]
     formats = []
     for entry in raw_formats:
@@ -681,7 +779,11 @@ def read_analysis(arguments: dict) -> dict | None:
         options = int(arguments.get("alternativas") or 5)
     except (TypeError, ValueError):
         options = 5
+    if hints["alternativas"]:
+        options = hints["alternativas"]
+    by_hint = {question["numero"]: question for question in hints["questoes"]}
     questions = []
+    seen: set[int] = set()
     for entry in arguments.get("questoes") or []:
         if not isinstance(entry, dict):
             continue
@@ -689,12 +791,26 @@ def read_analysis(arguments: dict) -> dict | None:
             number = int(entry.get("numero"))
         except (TypeError, ValueError):
             continue
+        if number in seen or number < 1:
+            continue
+        seen.add(number)
         summary = " ".join(str(entry.get("resumo", "")).split())[:240]
         topic = " ".join(str(entry.get("tema", "")).split())[:90]
-        answer = str(entry.get("gabarito") or "").strip().upper()[:1]
-        questions.append({"numero": number, "resumo": summary, "formato": str(entry.get("formato", ""))[:60], "tema": topic,
-                          "gabarito": answer if answer in LETTERS else "", "estudar": study_page(f"{topic} {summary}") or study_page(topic)})
+        answer = hints["gabarito"].get(number) or str(entry.get("gabarito") or "").strip().upper()[:1]
+        original = by_hint.get(number, {}).get("texto", "")
+        questions.append({"numero": number, "resumo": summary or original[:200], "formato": str(entry.get("formato", ""))[:60], "tema": topic,
+                          "gabarito": answer if answer in LETTERS else "", "estudar": where_to_study(topic, summary, original)})
+    # questões que a IA pulou entram pela leitura automática, com onde estudar pelo texto delas
+    for number, hint in by_hint.items():
+        if number not in seen:
+            questions.append({"numero": number, "resumo": hint["texto"][:200], "formato": "", "tema": "", "gabarito": hints["gabarito"].get(number, ""),
+                              "estudar": where_to_study("", "", hint["texto"]), "automatica": True})
     questions.sort(key=lambda question: question["numero"])
+    # o peso de cada formato confere com as questões listadas, quando a IA deixou a lista dele vazia
+    for entry in formats:
+        if not entry["questoes"]:
+            entry["questoes"] = [question["numero"] for question in questions if question["formato"].strip().lower() == entry["nome"].lower()]
+            entry["peso"] = max(1, len(entry["questoes"]))
     topics = [" ".join(str(topic).split())[:90] for topic in arguments.get("temas") or [] if str(topic).strip()]
     topics = list(dict.fromkeys(topics + [question["tema"] for question in questions if question["tema"]]))[:30]
     covered = [{"tema": topic, "estudar": study_page(topic)} for topic in topics]
@@ -707,18 +823,51 @@ def read_analysis(arguments: dict) -> dict | None:
     return {"perfil": profile.model_dump(), "questoes": questions, "temas": covered, "formatos": [{"nome": entry["nome"], "questoes": entry["questoes"]} for entry in formats]}
 
 
-def analyze_exam(text: str) -> tuple[dict | None, str | None]:
-    prompt = f"<prova>\n{text}\n</prova>"
+def analysis_problems(arguments: dict, hints: dict) -> list[str]:
+    """O que está faltando ou incoerente na análise da IA, comparada com a leitura automática."""
+    problems = []
+    listed = {entry.get("numero") for entry in arguments.get("questoes") or [] if isinstance(entry, dict)}
+    expected = {question["numero"] for question in hints["questoes"]}
+    missing = sorted(expected - listed)
+    if expected and len(missing) > max(0, len(expected) // 10):
+        problems.append(f"Faltaram as questões {', '.join(map(str, missing[:20]))}: a prova tem {len(expected)} questões numeradas.")
+    formats = [entry for entry in arguments.get("formatos") or [] if isinstance(entry, dict) and len(str(entry.get("regra", ""))) >= 10]
+    if not formats:
+        problems.append("Faltou descrever os tipos de questão de múltipla escolha, cada um com uma regra de montagem.")
+    try:
+        options = int(arguments.get("alternativas") or 0)
+    except (TypeError, ValueError):
+        options = 0
+    if hints["alternativas"] and options != hints["alternativas"]:
+        problems.append(f"A contagem das alternativas deu {hints['alternativas']} por questão, não {options}.")
+    if not arguments.get("temas"):
+        problems.append("Faltou a lista de temas cobrados.")
+    return problems
+
+
+def analyze_exam(text: str, hints: dict | None = None) -> tuple[dict | None, str | None]:
+    hints = hints or exam_hints(text)
+    prompt = f"<prova>\n{text}\n</prova>\n\n<contagem_automatica>\n{hints_text(hints)}\n</contagem_automatica>"
 
     def work(spec):
         session = make_session(spec, main.provider_key(spec.provider), ANALYSIS_SYSTEM, [ANALYSIS_TOOL], prompt, main.thinking_level())
-        turn = session.step(True, ("registrar_analise",))
-        for call in turn.calls:
-            if call.name == "registrar_analise":
-                return read_analysis(call.arguments)
-        return None
+        best = None
+        # uma segunda chance: a análise volta com o que faltou e a IA corrige
+        for attempt in range(2):
+            turn = session.step(True, ("registrar_analise",))
+            call = next((call for call in turn.calls if call.name == "registrar_analise"), None)
+            if call is None:
+                return best
+            problems = analysis_problems(call.arguments, hints)
+            result = read_analysis(call.arguments, hints)
+            if result and (best is None or not problems):
+                best = result
+            if not problems or attempt == 1:
+                return best
+            session.add_results([(call, {"ok": False, "corrija": problems, "instrucao": "Chame registrar_analise de novo com a análise completa e corrigida."})])
+        return best
 
-    return race(work, 90, stagger=25)
+    return race(work, 120, stagger=30)
 
 
 class AnalysisRequest(BaseModel):
@@ -746,17 +895,16 @@ async def analyze(request: AnalysisRequest, http_request: Request):
 
         text = await asyncio.to_thread(uploads.pdf_text, path)
         yield emit("reading", {"title": meta.get("title"), "pages": meta.get("pages"), "chars": len(text)})
-        if not main.agent_models():
-            yield emit("failed", {"code": "no_model", "message": "Para analisar a prova, coloque sua chave de IA em Modelos de IA, no topo."})
-            return
-        result, model = await asyncio.to_thread(analyze_exam, text)
+        hints = await asyncio.to_thread(exam_hints, text)
+        result, model = (await asyncio.to_thread(analyze_exam, text, hints)) if main.agent_models() else (None, None)
         if not result:
-            yield emit("failed", {"code": "analysis_failed", "message": "Não consegui analisar essa prova agora. Confira se ela tem questões de múltipla escolha e tente de novo."})
+            # sem IA (ou se ela falhar), a leitura automática ainda mostra o formato e onde estudar cada questão
+            result = await asyncio.to_thread(heuristic_analysis, hints, str(meta.get("title", "")))
+        if not result:
+            message = ("Não consegui analisar essa prova agora. Confira se ela tem questões de múltipla escolha numeradas e tente de novo."
+                       if main.agent_models() else "Não achei questões numeradas nessa prova. Para uma análise completa, coloque sua chave de IA em Modelos de IA, no topo.")
+            yield emit("failed", {"code": "analysis_failed", "message": message})
             return
-        yield emit("analysis", {**result, "prova": public_exam(meta), "model": model})
+        yield emit("analysis", {**result, "prova": uploads.public(meta), "model": model})
 
     return StreamingResponse(main.with_heartbeat(events()), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
-
-
-def public_exam(meta: dict) -> dict:
-    return uploads.public(meta)

@@ -47,6 +47,11 @@ MAX_FILES = 12
 RETENTION_SECONDS = 30 * 24 * 3600
 COOKIE_SECONDS = 180 * 24 * 3600
 CONVERT_TIMEOUT = 120
+MAX_IMAGE_BYTES = 8 * 1024 * 1024
+# o LibreOffice pesa: no máximo duas conversões ao mesmo tempo
+_converting = threading.BoundedSemaphore(2)
+# marca de uso do espaço: renovada no máximo uma vez por dia, é por ela que os espaços parados são apagados
+USE_MARK = ".uso"
 EXTENSIONS = {".pdf": "PDF", ".pptx": "PowerPoint", ".docx": "Word"}
 Kind = Literal["material", "prova"]
 
@@ -113,16 +118,37 @@ def read_meta(path: Path) -> dict | None:
         return None
 
 
+_entries_cache: dict[str, tuple[int, list[dict]]] = {}
+
+
 def entries(space: str | None = None) -> list[dict]:
-    """Arquivos do espaço, do mais antigo para o mais novo."""
+    """Arquivos do espaço, do mais antigo para o mais novo. A lista só é relida do disco quando a pasta muda."""
     space = space if space is not None else current_space()
     if not space:
         return []
     folder = space_dir(space)
-    if not folder.exists():
+    try:
+        version = folder.stat().st_mtime_ns
+    except OSError:
         return []
-    found = [meta for path in folder.glob("*.json") if (meta := read_meta(path))]
-    return sorted(found, key=lambda meta: meta.get("created", 0))
+    cached = _entries_cache.get(space)
+    if cached and cached[0] == version:
+        return cached[1]
+    found = sorted((meta for path in folder.glob("*.json") if (meta := read_meta(path))), key=lambda meta: meta.get("created", 0))
+    if len(_entries_cache) > 2000:
+        _entries_cache.clear()
+    _entries_cache[space] = (version, found)
+    mark_use(folder)
+    return found
+
+
+def mark_use(folder: Path) -> None:
+    mark = folder / USE_MARK
+    try:
+        if not mark.exists() or time.time() - mark.stat().st_mtime > 24 * 3600:
+            mark.touch()
+    except OSError:
+        pass
 
 
 def material_files(space: str | None = None) -> dict[str, tuple[Path, str]]:
@@ -153,8 +179,13 @@ def purge_old() -> None:
     now = time.time()
     for folder in UPLOADS.iterdir():
         try:
-            if folder.is_dir() and now - folder.stat().st_mtime > RETENTION_SECONDS:
+            if not folder.is_dir():
+                continue
+            mark = folder / USE_MARK
+            last = max(folder.stat().st_mtime, mark.stat().st_mtime if mark.exists() else 0)
+            if now - last > RETENTION_SECONDS:
                 shutil.rmtree(folder, ignore_errors=True)
+                _entries_cache.pop(folder.name, None)
         except OSError:
             continue
 
@@ -236,6 +267,8 @@ def pptx_slides(data: bytes) -> list[dict]:
             raise UnreadableFile("unreadable", "Esse arquivo não parece um PowerPoint (.pptx).")
         rels = _rels(archive, "ppt/presentation.xml")
         order = [rels.get(item.get(R_ID, ""), "") for item in presentation.iterfind("p:sldIdLst/p:sldId", NS)]
+        if len(order) > MAX_PAGES:
+            raise UnreadableFile("too_many_pages", f"A apresentação tem {len(order)} slides; o limite é {MAX_PAGES}.")
         slides = []
         for part in order:
             root = _xml(archive, part) if part else None
@@ -265,7 +298,8 @@ def pptx_slides(data: bytes) -> list[dict]:
                 target = slide_rels.get(blip.get(R_EMBED, ""), "")
                 if Path(target).suffix.lower() in IMAGE_TYPES and target not in images:
                     try:
-                        if archive.getinfo(target).file_size >= 6 * 1024:  # ícones e marcadores ficam de fora
+                        # ícones e marcadores ficam de fora; imagens enormes também
+                        if 6 * 1024 <= archive.getinfo(target).file_size <= MAX_IMAGE_BYTES:
                             images.append(target)
                     except KeyError:
                         continue
@@ -382,7 +416,7 @@ def soffice_to_pdf(data: bytes, extension: str) -> bytes | None:
     binary = shutil.which("soffice") or shutil.which("libreoffice")
     if not binary:
         return None
-    with tempfile.TemporaryDirectory(prefix="aster-") as folder:
+    with _converting, tempfile.TemporaryDirectory(prefix="aster-") as folder:
         source = Path(folder) / f"arquivo{extension}"
         source.write_bytes(data)
         try:
@@ -461,7 +495,7 @@ def store(space: str, name: str, data: bytes, kind: Kind) -> dict:
         if len(existing) >= MAX_FILES:
             raise UnreadableFile("too_many_files", f"Você já enviou {MAX_FILES} arquivos. Apague algum para enviar outro.")
         folder.mkdir(parents=True, exist_ok=True)
-        base = f"up-{slugify(name)}"
+        base = f"up-{slugify(Path(name).stem)}"
         document_id, counter = base, 2
         while (folder / f"{document_id}.json").exists():
             document_id = f"{base}-{counter}"
