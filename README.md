@@ -13,6 +13,10 @@ complementa com a internet (se o aluno quiser) e responde citando cada fonte. Ca
 
 <img src="docs/telas/02-investigacao.png" alt="Tela Estudar: a conversa à esquerda, a investigação ao vivo no alto e o slide citado embaixo" width="920">
 
+<br>
+
+**[▶ Vídeo de demonstração (1min36, narrado)](docs/video/aster-demo.mp4)** · feito em Remotion com o sistema real rodando ([projeto do vídeo](video/))
+
 </div>
 
 <br>
@@ -315,7 +319,8 @@ Falhas do modelo durante uma pergunta (sem cota, fora do ar, resposta inválida)
 ├── components/          # conversa, investigação, cursor, PDF e etapas do Laboratório
 ├── lib/                 # estado da consulta, rede neural (nn.ts) e utilitários
 ├── public/mascot/       # o Aster em quatro expressões
-├── docs/                # telas, diagramas e ícones deste README
+├── docs/                # telas, diagramas, ícones e o vídeo de demonstração
+├── video/               # projeto Remotion do vídeo (cenas, narração e scripts de gravação)
 ├── iniciar.bat          # sobe tudo com dois cliques no Windows
 ├── iniciar.command      # o mesmo, no Mac
 └── .env.example         # modelo das variáveis de ambiente
