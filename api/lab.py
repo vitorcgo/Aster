@@ -41,12 +41,19 @@ def eval_set(limit: int = EVAL_SIZE) -> list[dict]:
     by_page: dict[tuple[str, int], list] = {}
     for item in lib.passages:
         by_page.setdefault((item.document_id, item.page), []).append(item)
+    sizes = {item["id"]: item["pages"] for item in lib.documents}
     entries: list[dict] = []
     for (doc, page), passages in sorted(by_page.items(), key=lambda pair: (pair[0][0], pair[0][1])):
         text = lib.pages[(doc, page)]
+        # a capa (página 1 com pouco texto) só tem o título da aula e o nome do professor: não vira pergunta
+        if page == 1 and sizes.get(doc, 0) >= 3 and len(f"{text.heading} {text.text}".split()) < 30:
+            continue
         title = main.terms(text.heading)
         if 1 <= len(title) <= 6 and headings[frozenset(title)] == 1 and len(text.heading) <= 80:
-            entries.append({"q": f"O que o material diz sobre {text.heading.rstrip(':. ')}?", "doc": doc, "page": page, "origin": "titulo"})
+            heading = text.heading.rstrip(":.?! ")
+            # um título que já é pergunta ("O que é Inteligência Artificial") fica como está
+            question = f"{heading}?" if re.match(r"(?i)(o que|como|por que|quando|qual|quais|quem|onde)\b", heading) else f"O que o material diz sobre {heading}?"
+            entries.append({"q": question, "doc": doc, "page": page, "origin": "titulo"})
         longest = max(passages, key=lambda item: len(item.quote))
         rare = sorted(main.terms(longest.quote) - title, key=lambda term: (spread[term], term))[:4]
         if len(rare) >= 3:

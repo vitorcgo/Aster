@@ -125,6 +125,27 @@ def is_upload(document_id: str) -> bool:
     return document_id.startswith("up-")
 
 
+def cover_title(page: pymupdf.Page, boilerplate: set[str]) -> str:
+    """O texto de letra maior da capa: em "AULA 04 / Redes Neurais", o título é a linha grande, não o rótulo.
+    Vai linha a linha (o LibreOffice junta as caixas de texto da capa num bloco só) e junta as linhas do
+    mesmo tamanho, para um título que quebrou em duas linhas."""
+    lines: list[tuple[float, str]] = []
+    for block in page.get_text("dict").get("blocks", []):
+        for line in block.get("lines", []):
+            spans = [span for span in line.get("spans", []) if span.get("text", "").strip()]
+            if spans:
+                lines.append((max(span.get("size", 0) for span in spans), clean_pdf_text(" ".join(span["text"] for span in spans))))
+    lines = [(size, text) for size, text in lines if text and re.sub(r"\d+", "#", text) not in boilerplate]
+    if not lines:
+        return ""
+    # do maior para o menor: uma sigla grande ("UFRJ") ou um número de página não servem de assunto
+    for biggest in sorted({round(size) for size, _ in lines}, reverse=True)[:3]:
+        title = clean_pdf_text(" ".join(text for size, text in lines if abs(round(size) - biggest) < 1))
+        if 8 <= len(title) <= 110:
+            return title
+    return ""
+
+
 def document_subject(blocks: list[str], boilerplate: set[str]) -> str:
     """O assunto do arquivo: o primeiro texto de tamanho de título na capa."""
     for raw in blocks:
@@ -132,6 +153,13 @@ def document_subject(blocks: list[str], boilerplate: set[str]) -> str:
         if 12 <= len(text) <= 110 and text not in boilerplate:
             return text
     return ""
+
+
+def full_title(name: str, subject: str) -> str:
+    """Nome do arquivo e assunto, sem repetir o assunto quando o nome já diz ("Aula 08 - Avaliação de Modelos")."""
+    if not subject or terms(subject) <= terms(name):
+        return name
+    return f"{name} · {subject}"
 
 
 def repeated_blocks(page_blocks: list[list[str]]) -> set[str]:
@@ -166,18 +194,19 @@ def _read_document(document_id: str, path_text: str, title_override: str, _mtime
         with pymupdf.open(path) as document:
             page_blocks = [[block[4] for block in page.get_text("blocks", sort=True) if block[4] and block[4].strip()] for page in document]
             page_count = document.page_count
-        boilerplate = repeated_blocks(page_blocks)
+            boilerplate = repeated_blocks(page_blocks)
+            cover = cover_title(document[0], boilerplate) if page_count else ""
 
         def is_content(raw: str) -> bool:
             return re.sub(r"\d+", "#", clean_pdf_text(raw)) not in boilerplate
 
-        subject = document_subject(page_blocks[0], boilerplate) if page_blocks else ""
+        subject = (cover or document_subject(page_blocks[0], boilerplate)) if page_blocks else ""
         name = title_override or path.stem
-        title = f"{name} · {subject}" if subject and subject != name else name
+        title = full_title(name, subject)
         info = {"id": document_id, "title": name, "subject": subject, "pages": page_count, "upload": is_upload(document_id)}
         for page_number, all_blocks in enumerate(page_blocks, start=1):
             blocks = [raw for raw in all_blocks if is_content(raw)]
-            heading = clean_pdf_text(blocks[0])[:120] if blocks else ""
+            heading = cover if page_number == 1 and cover else (clean_pdf_text(blocks[0])[:120] if blocks else "")
             body = [clean_pdf_text(raw) for raw in blocks]
             pages[(document_id, page_number)] = PageText(document_id, page_number, heading, "\n".join(line for line in body if line))
             index = 0
@@ -306,7 +335,7 @@ def page_payload(document_id: str, page: int) -> dict:
     lib = library()
     text = lib.pages.get((document_id, page))
     passages = page_passages(document_id, page)
-    title = passages[0].title if passages else next((f"{doc['title']} · {doc['subject']}" for doc in lib.documents if doc["id"] == document_id), document_id)
+    title = passages[0].title if passages else next((full_title(doc["title"], doc["subject"]) for doc in lib.documents if doc["id"] == document_id), document_id)
     return {
         "document_id": document_id,
         "title": title,

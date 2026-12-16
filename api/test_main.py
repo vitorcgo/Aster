@@ -1099,6 +1099,27 @@ class CourseReadingTest(unittest.TestCase):
         # o assunto do arquivo é o título da capa
         self.assertEqual(next(doc for doc in lib.documents if doc["id"] == "up-rag-agentes")["subject"], "RAG e Agentes de IA")
 
+    def test_cover_title_is_the_biggest_text_not_the_label_above_it(self):
+        import pymupdf
+        from api.library import cover_title
+        document = pymupdf.open()
+        page = document.new_page(width=842, height=595)
+        page.insert_textbox(pymupdf.Rect(50, 150, 790, 180), "AULA 04", fontsize=14)
+        page.insert_textbox(pymupdf.Rect(50, 190, 790, 260), "Redes Neurais", fontsize=40)
+        page.insert_textbox(pymupdf.Rect(50, 300, 790, 330), "Prof.ª Marina Lopes", fontsize=14)
+        self.assertEqual(cover_title(page, set()), "Redes Neurais")
+        # uma sigla grande sozinha não é assunto: vale o próximo tamanho
+        acronym = document.new_page(width=842, height=595)
+        acronym.insert_textbox(pymupdf.Rect(50, 50, 790, 150), "UFRJ", fontsize=60)
+        acronym.insert_textbox(pymupdf.Rect(50, 200, 790, 260), "Cálculo Diferencial", fontsize=30)
+        self.assertEqual(cover_title(acronym, set()), "Cálculo Diferencial")
+
+    def test_full_title_does_not_repeat_the_subject(self):
+        from api.library import full_title
+        self.assertEqual(full_title("Aula 08 - Avaliação de Modelos", "Avaliação de Modelos"), "Aula 08 - Avaliação de Modelos")
+        self.assertEqual(full_title("slides-semana-3", "Redes Neurais"), "slides-semana-3 · Redes Neurais")
+        self.assertEqual(full_title("Aula 2", ""), "Aula 2")
+
 
 class UploadsTest(unittest.TestCase):
     """O aluno envia PDF, PPTX ou DOCX: vira material citável só para ele, e pode servir de prova modelo."""

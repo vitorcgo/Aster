@@ -6,7 +6,8 @@ import { AcervoGrid } from "./AcervoGrid";
 import { Drawable } from "./Drawable";
 import { Icon, type IconName } from "./Icon";
 import { Mascot } from "./Mascot";
-import { faviconUrl, materialLabel, siteName, type Material, type TraceNode, type Turn, providerLabel } from "@/lib/aster";
+import { materialLabel, siteName, type Material, type TraceNode, type Turn, providerLabel } from "@/lib/aster";
+import { SiteIcon } from "@/components/SiteIcon";
 import { ease } from "@/lib/motion";
 
 type Props = {
@@ -105,7 +106,7 @@ function NodeBody({ node, materials }: { node: TraceNode; materials: Material[] 
         <>
           <p className="node-query">“{node.query}”{node.doc && <span className="node-scope"> em {materialLabel(node.doc)}</span>}</p>
           <SearchHits node={node} materials={materials} />
-          <p className="node-meta">{node.hits === null ? `Varrendo ${materials.length === 1 ? "o seu material" : `${materials.length || "os"} materiais`}` : node.hits.length ? `${node.hits.length} trechos em ${docs} ${docs === 1 ? "material" : "materiais"}` : "Nada encontrado"}</p>
+          <p className="node-meta">{node.hits === null ? `Varrendo ${materials.length === 1 ? "o seu material" : `${materials.length || "os"} materiais`}` : node.hits.length ? `${node.hits.length} ${node.hits.length === 1 ? "trecho" : "trechos"} em ${docs} ${docs === 1 ? "material" : "materiais"}` : "Nada encontrado"}</p>
         </>
       );
     }
@@ -124,7 +125,7 @@ function NodeBody({ node, materials }: { node: TraceNode; materials: Material[] 
           {node.results === null ? <p className="node-meta">Pesquisando</p> : node.results.length ? (
             <ul className="web-mini">
               {node.results.slice(0, 3).map((result) => (
-                <li key={result.id}><img src={faviconUrl(result.domain)} alt="" width="16" height="16" loading="lazy" /><span>{result.title.replace(/ — Wikipédia$/, "")}</span></li>
+                <li key={result.id}><SiteIcon domain={result.domain} size={16} /><span>{result.title.replace(/ — Wikipédia$/, "")}</span></li>
               ))}
             </ul>
           ) : <p className="node-meta">Sem resultados</p>}

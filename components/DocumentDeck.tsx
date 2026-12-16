@@ -5,7 +5,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef } from "react";
 import { Drawable } from "./Drawable";
 import { Icon } from "./Icon";
-import { faviconUrl, materialLabel, siteName, type PagePayload, type WebSource, providerLabel } from "@/lib/aster";
+import { materialLabel, siteName, type PagePayload, type WebSource, providerLabel } from "@/lib/aster";
+import { SiteIcon } from "@/components/SiteIcon";
 
 const PdfViewer = dynamic(() => import("./PdfViewer"), { ssr: false, loading: () => <div className="pdf-boot" /> });
 
@@ -70,7 +71,7 @@ function WebPanel({ tab, focusId }: { tab: Extract<DocTab, { kind: "web" }>; foc
             transition={{ delay: 0.08 * index, duration: 0.35, ease: [0.23, 1, 0.32, 1] }}
           >
             <div className="web-card-site">
-              <img src={faviconUrl(result.domain)} alt="" width="20" height="20" />
+              <SiteIcon domain={result.domain} size={20} />
               <span>{siteName(result.domain)}</span>
               <span className="web-card-id">{result.id.replace("web-", "web ")}</span>
             </div>
@@ -112,7 +113,7 @@ export function DocumentDeck({ tabs, activeId, drawId, onSelect, highlights, foc
           const selected = tab.id === active?.id;
           return (
             <button key={tab.id} type="button" role="tab" aria-selected={selected} className="deck-tab" data-cursor={`tab-${tab.id}`} onClick={() => onSelect(tab.id)}>
-              {tab.kind === "page" ? <Icon name="page" size={15} /> : <img src={faviconUrl(tab.results[0]?.domain ?? "wikipedia.org")} alt="" width="15" height="15" />}
+              {tab.kind === "page" ? <Icon name="page" size={15} /> : <SiteIcon domain={tab.results[0]?.domain ?? "wikipedia.org"} size={15} />}
               <span>{tab.kind === "page" ? materialLabel(tab.page.document_id, tab.page.page) : webLabel(tab.query)}</span>
               {selected && <motion.span className="deck-tab-line" layoutId="deck-tab-line" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
             </button>

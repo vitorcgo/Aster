@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
-import { faviconUrl } from "@/lib/aster";
+import { modelLogo, providerLogo } from "@/lib/logos";
 import { VisitorKeys } from "./VisitorKeys";
 import { apiError, apiFetch } from "@/lib/errors";
 
@@ -363,7 +363,7 @@ export function ModelSettings({ open, onClose }: { open: boolean; onClose: () =>
                     return (
                       <motion.li key={`${item.provider}:${item.model}`} layout className={`chain-item ${item.available === false ? "is-off" : ""}`} initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 20 }} transition={{ type: "spring", duration: 0.4, bounce: 0.1 }}>
                         <span className="chain-rank">{index + 1}</span>
-                        <img src={faviconUrl(owner?.site)} alt="" width="18" height="18" />
+                        <img src={modelLogo(item.provider, item.model)} alt="" width="18" height="18" />
                         <span className="chain-name">
                           <strong>{item.model}</strong>
                           <small>{owner?.label ?? item.provider}{item.available === false ? ", sem chave" : item.paused ? ", pausado por 10 min após falha" : ""}</small>
@@ -385,7 +385,7 @@ export function ModelSettings({ open, onClose }: { open: boolean; onClose: () =>
                 {settings?.providers.map((item) => (
                   <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} className="provider-tab" onClick={() => setTab(item.id)}>
                     {tab === item.id && <motion.span className="provider-pill" layoutId="provider-pill" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
-                    <img src={faviconUrl(item.site)} alt="" width="16" height="16" />
+                    <img src={providerLogo(item.id)} alt="" width="16" height="16" />
                     <span>{item.label}</span>
                     <i className={`provider-state ${item.configured ? "is-on" : ""}`} aria-label={item.configured ? "com chave" : "sem chave"} />
                   </button>
@@ -429,7 +429,7 @@ export function ModelSettings({ open, onClose }: { open: boolean; onClose: () =>
                             const added = inChain(provider.id, model.id);
                             return (
                               <li key={model.id} className="model-row">
-                                <span className="model-id">{model.id}</span>
+                                <span className="model-id"><img src={modelLogo(provider.id, model.id)} alt="" width="14" height="14" loading="lazy" />{model.id}</span>
                                 <span className="model-result" aria-live="polite">
                                   {result?.state === "running" && <span className="test-badge">Testando</span>}
                                   {result?.state === "done" && result.ok && result.tools && <span className="test-badge is-good">{seconds(result.latency_ms ?? 0)}, usa ferramentas</span>}

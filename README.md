@@ -66,7 +66,7 @@ complementa com a internet (se o aluno quiser) e responde citando cada fonte. Ca
   </tr>
   <tr>
     <td><img src="docs/telas/04-laboratorio.png" alt="Laboratório na etapa de busca, com o roteiro de fala no topo"></td>
-    <td><img src="docs/telas/05-rede-neural.png" alt="Rede neural treinando no navegador"></td>
+    <td><img src="docs/telas/05-rede-neural.png" alt="Rede neural reranker treinando no navegador"></td>
   </tr>
   <tr>
     <td><b>Laboratório.</b> Cada etapa abre com um roteiro de fala em linguagem simples.</td>
@@ -74,11 +74,11 @@ complementa com a internet (se o aluno quiser) e responde citando cada fonte. Ca
   </tr>
   <tr>
     <td><img src="docs/telas/07-avaliacao.png" alt="Avaliação com anéis e placar das perguntas de teste"></td>
-    <td><img src="docs/telas/06-simulados.png" alt="Tela de simulados"></td>
+    <td><img src="docs/telas/06-simulados.png" alt="Questão de simulado escrita pela IA no formato de uma prova enviada"></td>
   </tr>
   <tr>
     <td><b>Avaliação.</b> O placar das perguntas de teste tiradas dos seus arquivos, uma peça por pergunta.</td>
-    <td><b>Simulados.</b> O Aster escreve uma prova nova a cada vez, com os seus materiais.</td>
+    <td><b>Simulados.</b> Envie uma prova antiga: o Aster lê o formato e os temas e escreve questões novas com os seus materiais.</td>
   </tr>
 </table>
 
@@ -175,6 +175,8 @@ O botão de modelo na barra superior abre o painel **Modelos de IA**. Cada visit
 - lista os modelos que a chave dele enxerga, direto da API do provedor;
 - **testa** um modelo: o teste mede o tempo de resposta e confirma se ele chama ferramentas, o que o agente exige;
 - monta a própria **fila**, na ordem em que os modelos são tentados.
+
+Pela NVIDIA, uma chave gratuita abre dezenas de modelos abertos. Nos testes com material de aula, **Qwen 4** (cerca de 9 s por resposta), **Kimi K3.1**, **Nemotron 3 Ultra** e **Nemotron 3.5 Super** chamaram as ferramentas do agente sem problema. Cada modelo aparece com o logo de quem o fez (Qwen, Kimi, Nemotron, Gemini, GPT...), servido pelo próprio site em `public/logos`.
 
 A chave e a fila ficam só no navegador do visitante. A chave vai junto com cada pergunta e vale só durante aquela consulta: o servidor não grava, não registra e não devolve.
 

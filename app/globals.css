@@ -621,6 +621,7 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .model-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "id actions" "result actions"; align-items: center; gap: 2px 10px; padding: 8px 10px; border-radius: 10px; transition: background-color 140ms ease; }
 .model-row:hover { background: var(--glass-tint); }
 .model-id { grid-area: id; font-family: var(--font-mono); font-size: 13.5px; overflow-wrap: anywhere; }
+.model-id img { display: inline-block; vertical-align: -2px; margin-right: 8px; }
 .model-result { grid-area: result; min-height: 0; }
 .model-result:empty { display: none; }
 .model-actions { grid-area: actions; display: flex; gap: 6px; }

@@ -6,14 +6,13 @@ import { useCallback, useEffect, useState } from "react";
 import { Icon } from "./Icon";
 import { Mascot, type MascotMood } from "./Mascot";
 import { ModelSettings, SETTINGS_EVENT } from "./ModelSettings";
-import { faviconUrl } from "@/lib/aster";
+import { modelLogo, providerLogo } from "@/lib/logos";
 import { AI_EVENT, loadAI, type VisitorAI } from "@/lib/ai";
 import { OPEN_MATERIALS_EVENT, UPLOADS_EVENT } from "@/lib/uploads";
 import { MaterialsSheet } from "./MaterialsSheet";
 
 type Health = { mode: "ai" | "local"; materials: number; uploads?: number; passages: number; model: string | null; provider: string | null } | null | "offline";
 
-const PROVIDER_SITE: Record<string, string> = { gemini: "gemini.google.com", openai: "openai.com", nvidia: "nvidia.com" };
 
 const routes = [
   { href: "/", label: "Estudar" },
@@ -92,13 +91,13 @@ export function TopBar({ current, mood = "idle", onHome }: { current: "/" | "/si
         )}
         {ownProviders.length > 0 ? (
           <button type="button" className={`status-chip status-model ${ownModel || own.keys.gemini ? "is-ai" : "is-warn"}`} onClick={() => setSettingsOpen(true)} aria-haspopup="dialog" title="Usando a sua chave">
-            <img src={faviconUrl(PROVIDER_SITE[ownModel?.provider ?? ownProviders[0]])} alt="" width="15" height="15" />
+            <img src={ownModel ? modelLogo(ownModel.provider, ownModel.model) : providerLogo(ownProviders[0])} alt="" width="15" height="15" />
             <span>{ownModel ? prettyModel(ownModel.model) : own.keys.gemini ? "Sua chave do Gemini" : "Escolha um modelo"}</span>
             <Icon name="settings" size={15} />
           </button>
         ) : (
         <button type="button" className={`status-chip status-model ${health && health !== "offline" ? (health.mode === "local" ? "is-warn" : "is-ai") : ""}`} onClick={() => setSettingsOpen(true)} aria-haspopup="dialog">
-          {health && health !== "offline" && health.provider && <img src={faviconUrl(PROVIDER_SITE[health.provider])} alt="" width="15" height="15" />}
+          {health && health !== "offline" && health.provider && <img src={modelLogo(health.provider, health.model ?? "")} alt="" width="15" height="15" />}
           <span>{health && health !== "offline" ? (health.mode === "local" ? "Coloque sua chave de IA" : prettyModel(health.model ?? "")) : "Modelos"}</span>
           <Icon name="settings" size={15} />
         </button>

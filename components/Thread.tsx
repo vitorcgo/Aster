@@ -5,7 +5,8 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { Icon } from "./Icon";
 import { Mascot } from "./Mascot";
 import Link from "next/link";
-import { faviconUrl, materialLabel, siteName, type Source, type TraceNode, type Turn } from "@/lib/aster";
+import { materialLabel, siteName, type Source, type TraceNode, type Turn } from "@/lib/aster";
+import { SiteIcon } from "@/components/SiteIcon";
 import { fly } from "@/lib/motion";
 
 type Segment = { text: string; bold: boolean };
@@ -59,7 +60,7 @@ export function SourceChip({ source, onOpen, index }: { source: Source; onOpen: 
   return (
     <span className="chip-wrap">
       <button type="button" className={`chip chip-${source.kind}`} onClick={() => onOpen(source)} data-cursor={`chip-${source.id}`}>
-        {source.kind === "aula" ? <Icon name="page" size={14} /> : <img src={faviconUrl(source.domain)} alt="" width="14" height="14" />}
+        {source.kind === "aula" ? <Icon name="page" size={14} /> : <SiteIcon domain={source.domain} size={14} />}
         <span>{source.kind === "aula" ? materialLabel(source.document_id, source.page) : siteName(source.domain)}</span>
         {index !== undefined && <span className="chip-n">{index}</span>}
       </button>
@@ -185,7 +186,7 @@ function SourceList({ turn, onOpen }: { turn: Turn; onOpen: (source: Source) => 
           <li key={source.id}>
             <button type="button" onClick={() => onOpen(source)}>
               <span className="source-n">{index + 1}</span>
-              {source.kind === "aula" ? <Icon name="page" size={15} /> : <img src={faviconUrl(source.domain)} alt="" width="15" height="15" />}
+              {source.kind === "aula" ? <Icon name="page" size={15} /> : <SiteIcon domain={source.domain} size={15} />}
               <span className="source-text">
                 <strong>{source.kind === "aula" ? materialLabel(source.document_id, source.page) : siteName(source.domain)}</strong>
                 <small>{source.kind === "aula" ? source.quote : source.title}</small>

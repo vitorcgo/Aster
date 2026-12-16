@@ -26,6 +26,7 @@ from api.library import (  # noqa: F401  (reexportados para o Laboratório e os 
     STOPWORDS,
     Scored,
     clean_pdf_text,
+    full_title,
     library,
     material_paths,
     page_passages,
@@ -591,7 +592,7 @@ def tools_for(web: bool = True) -> list[dict[str, Any]]:
 def catalog_text() -> str:
     lines = []
     for doc in library().documents:
-        lines.append(f"- {doc['id']}: {doc['title']}{' · ' + doc['subject'] if doc['subject'] and doc['subject'] != doc['title'] else ''} ({doc['pages']} páginas)")
+        lines.append(f"- {doc['id']}: {full_title(doc['title'], doc['subject'])} ({doc['pages']} páginas)")
     return "\n".join(lines) or "(nenhum material enviado ainda)"
 
 

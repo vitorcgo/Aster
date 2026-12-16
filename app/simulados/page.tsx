@@ -648,7 +648,7 @@ export default function Simulados() {
                   {mode === "treino" && !checked ? "Confirmar" : index + 1 >= deck.length ? "Ver resultado" : "Próxima"}
                 </button>
                 <button type="button" className="secondary-button" onClick={leave}>Sair</button>
-                <small className="quiz-hint">Teclas A a E escolhem, Enter confirma</small>
+                <small className="quiz-hint">Teclas A a {KEYS[(current?.options.length ?? 5) - 1]} escolhem, Enter confirma</small>
               </div>
             </motion.section>
           )}

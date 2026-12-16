@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Icon } from "./Icon";
-import { faviconUrl } from "@/lib/aster";
+import { modelLogo, providerLogo } from "@/lib/logos";
 import { loadAI, maskKey, saveAI, type VisitorAI } from "@/lib/ai";
 import { apiFetch, readJson } from "@/lib/errors";
 
@@ -103,7 +103,7 @@ export function VisitorKeys() {
               return (
                 <motion.li key={`${item.provider}:${item.model}`} layout className={`chain-item ${missing ? "is-off" : ""}`} initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 20 }} transition={{ type: "spring", duration: 0.4, bounce: 0.1 }}>
                   <span className="chain-rank">{index + 1}</span>
-                  <img src={faviconUrl(owner?.site)} alt="" width="18" height="18" />
+                  <img src={modelLogo(item.provider, item.model)} alt="" width="18" height="18" />
                   <span className="chain-name"><strong>{item.model}</strong><small>{owner?.label ?? item.provider}{missing ? ", sem chave" : ""}</small></span>
                   <span className="chain-actions">
                     <button type="button" className="icon-button" onClick={() => move(index, -1)} disabled={index === 0} aria-label={`Subir ${item.model}`}><Icon name="arrowUp" size={16} /></button>
@@ -122,7 +122,7 @@ export function VisitorKeys() {
           {PROVIDERS.map((item) => (
             <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} className="provider-tab" onClick={() => setTab(item.id)}>
               {tab === item.id && <motion.span className="provider-pill" layoutId="visitor-provider-pill" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
-              <img src={faviconUrl(item.site)} alt="" width="16" height="16" />
+              <img src={providerLogo(item.id)} alt="" width="16" height="16" />
               <span>{item.label}</span>
               <i className={`provider-state ${ai.keys[item.id] ? "is-on" : ""}`} aria-label={ai.keys[item.id] ? "com chave" : "sem chave"} />
             </button>
@@ -155,7 +155,7 @@ export function VisitorKeys() {
                     const added = ai.chain.some((item) => item.provider === tab && item.model === model.id);
                     return (
                       <li key={model.id} className="model-row">
-                        <span className="model-id">{model.id}</span>
+                        <span className="model-id"><img src={modelLogo(tab, model.id)} alt="" width="14" height="14" loading="lazy" />{model.id}</span>
                         <span className="model-result" aria-live="polite">
                           {result?.state === "running" && <span className="test-badge">Testando</span>}
                           {result?.state === "done" && result.ok && result.tools && <span className="test-badge is-good">{seconds(result.latency_ms ?? 0)}, usa ferramentas</span>}
