@@ -1,0 +1,10 @@
+node_modules
+dist
+.DS_Store
+.env
+
+# Ignore the output video from Git but not videos you import into src/.
+out
+
+# Gravações reais do sistema (pesadas): gere de novo com scripts/gravar.js
+public/clips/

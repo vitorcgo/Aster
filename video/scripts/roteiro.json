@@ -1,0 +1,11 @@
+{
+ "s1": "Semana de prova. Oito, dez, quinze PDFs e slides do professor. E quase nenhum tempo para ler tudo.",
+ "s2": "Conheça o Aster: um agente de estudos que lê os materiais da sua disciplina com você.",
+ "s3": "Arraste tudo de uma vez: PDF, PowerPoint ou Word, até quinze arquivos. Cada página vira um trecho pesquisável.",
+ "s4": "Agora é só perguntar. A investigação aparece ao vivo, via Server-Sent Events: cada busca, cada página lida e cada citação conferida chega na tela no instante em que acontece.",
+ "s5": "E a resposta vem com a página exata do slide e o trecho marcado. Se não está no material, o Aster avisa.",
+ "s6": "Você escolhe o modelo: Gemini, ChatGPT, ou dezenas de modelos abertos da NVIDIA, como Qwen, Kimi e Nemotron. Teste, monte a sua fila, e se um cair, o próximo assume.",
+ "s7": "Prova chegando? Envie uma prova antiga. O Aster entende o formato e os temas cobrados, e escreve um simulado novo, com o conteúdo do seu professor e gabarito comentado.",
+ "s8": "E no Laboratório, você clica e vê por dentro: o streaming, a busca, e até uma rede neural treinando no navegador.",
+ "s9": "Aster. Estude pelo material do seu professor."
+}

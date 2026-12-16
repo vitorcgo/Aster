@@ -1306,3 +1306,14 @@ class ExamAnalysisTest(unittest.TestCase):
         self.assertTrue(analysis["simples"])
         self.assertEqual(analysis["perfil"]["alternativas"], 4)
         self.assertEqual(len(analysis["questoes"]), 3)
+
+
+class InlineIdsTest(unittest.TestCase):
+    def test_passage_ids_written_in_the_text_are_removed(self):
+        from api.main import strip_inline_ids
+        self.assertEqual(strip_inline_ids("A média harmônica das duas (up-aula-08-avaliacao-de-modelos-p3-s2)."), "A média harmônica das duas.")
+        self.assertEqual(strip_inline_ids("AUC = 1 é perfeito (up-aula-08-avaliacao-de-modelos-p4-s0, p4-s1). Depois"), "AUC = 1 é perfeito. Depois")
+        self.assertEqual(strip_inline_ids("Segundo a web [web-1] e [web2], sim."), "Segundo a web e, sim.")
+        self.assertEqual(strip_inline_ids("Veja up-rag-agentes-p2-s0 no slide."), "Veja no slide.")
+        # texto comum com parênteses fica como está
+        self.assertEqual(strip_inline_ids("A ReLU (max(0, x)) é simples."), "A ReLU (max(0, x)) é simples.")

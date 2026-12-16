@@ -651,6 +651,18 @@ def read_answer(arguments: dict) -> GeneratedAnswer:
     return GeneratedAnswer(blocks=parsed)
 
 
+_PASSAGE_ID = r"(?:up-[a-z0-9-]+?-p\d+-s\d+|p\d+-s\d+|web-?\d+)"
+_INLINE_IDS = re.compile(rf"\s*[(\[]\s*(?:fonte:?\s*)?{_PASSAGE_ID}(?:\s*(?:,|;|\be\b)\s*{_PASSAGE_ID})*\s*[)\]]", re.IGNORECASE)
+_BARE_IDS = re.compile(r"\s*\bup-[a-z0-9-]+?-p\d+-s\d+\b", re.IGNORECASE)
+
+
+def strip_inline_ids(text: str) -> str:
+    """Tira do texto os ids de trecho que o modelo às vezes escreve ("(up-aula-08-p3-s2)"): a citação já vai no chip."""
+    cleaned = _BARE_IDS.sub("", _INLINE_IDS.sub("", text))
+    cleaned = re.sub(r"[ \t]+([.,;:!?])", r"\1", cleaned)
+    return re.sub(r"[ \t]{2,}", " ", cleaned).strip()
+
+
 def tidy_answer(answer: GeneratedAnswer, allowed_ids: set[str]) -> GeneratedAnswer:
     """Ajusta o formato em vez de recusar: modelos grandes costumam escrever demais e, recusados, gastavam
     todos os passos reescrevendo. Junta blocos a mais, tira citações repetidas ou que não vieram das
@@ -668,7 +680,7 @@ def tidy_answer(answer: GeneratedAnswer, allowed_ids: set[str]) -> GeneratedAnsw
 
     blocks = []
     for block in answer.blocks:
-        text = block.text.strip()
+        text = strip_inline_ids(block.text)
         if not text:
             continue
         citations = list(dict.fromkeys(repair(citation) for citation in block.citation_ids))
