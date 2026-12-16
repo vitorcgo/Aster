@@ -13,15 +13,40 @@ import { lectureLabel } from "@/lib/aster";
 import { forgetDrawn, waitForDrawn } from "@/lib/draw";
 import { QUESTIONS, type Question } from "@/lib/questions";
 import { aiPayload } from "@/lib/ai";
+import { UploadDrop, UploadRow, useUploads } from "@/components/MaterialsSheet";
+import { OPEN_MATERIALS_EVENT, type Upload } from "@/lib/uploads";
 import { ease } from "@/lib/motion";
 
-type Scope = "recentes" | "todas";
+type Scope = "recentes" | "todas" | "meus";
+type Model = "padrao" | "minha";
 type Mode = "treino" | "prova";
 type Phase = "setup" | "building" | "running" | "result";
-type Slot = { n: number; document_id: string; subject: string; pages: number[]; format: string };
+type Slot = { n: number; document_id: string; subject: string; pages: number[]; format: string; topic?: string };
 /** Questão do simulado: as escritas pela IA trazem um comentário por alternativa, como no gabarito da Prova 1. */
 type Item = Pick<Question, "id" | "prompt" | "options" | "answer" | "source"> & { comments?: string[]; explanation?: string; format?: string; topic?: string; fromBank?: boolean };
-type Options = { recentes: { id: string; subject: string }[]; todas: { id: string; subject: string }[]; ia: boolean; revisao?: number };
+type Options = { recentes: { id: string; subject: string }[]; todas: { id: string; subject: string }[]; meus?: { id: string; title: string; pages: number }[]; ia: boolean; revisao?: number };
+type Place = { document_id: string; page: number; heading: string } | null;
+/** O formato de uma prova enviada, como a IA descreveu: é o que vai junto no pedido do simulado. */
+type Profile = { titulo: string; disciplina: string; alternativas: number; formatos: { nome: string; regra: string; peso: number; ordem_fixa: boolean }[]; temas: string[]; permite_calculo: boolean; estilo: string };
+type Analysis = {
+  perfil: Profile;
+  prova: Upload;
+  model?: string | null;
+  questoes: { numero: number; resumo: string; formato: string; tema: string; gabarito: string; estudar: Place }[];
+  temas: { tema: string; estudar: Place }[];
+};
+
+const ANALYSIS_KEY = "aster:analises";
+
+function savedAnalyses(): Record<string, Analysis> {
+  try { return JSON.parse(localStorage.getItem(ANALYSIS_KEY) ?? "{}") ?? {}; } catch { return {}; }
+}
+
+function keepAnalysis(analysis: Analysis) {
+  try { localStorage.setItem(ANALYSIS_KEY, JSON.stringify({ ...savedAnalyses(), [analysis.prova.id]: analysis })); } catch { /* vale só nesta aba */ }
+}
+
+const studyHref = (place: NonNullable<Place>, query: string) => `/?source=${place.document_id}&page=${place.page}&q=${encodeURIComponent(query)}`;
 
 const KEYS = ["A", "B", "C", "D", "E"];
 const BURST = ["+", "*", "·", "+", "*", ":", "+", "·", "*", "+", "·", "*"];
@@ -81,11 +106,63 @@ function lectureList(ids: string[]) {
   return `Aulas ${numbers.slice(0, -1).join(", ")} e ${numbers[numbers.length - 1]}`;
 }
 
+/** O que o Aster entendeu da prova enviada: formato, temas e, para cada questão, onde estudar. */
+function ExamAnalysis({ analysis, onRedo }: { analysis: Analysis; onRedo: () => void }) {
+  const { perfil, questoes, temas } = analysis;
+  const total = perfil.formatos.reduce((sum, item) => sum + item.peso, 0) || 1;
+  return (
+    <motion.section className="exam-analysis" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease }} aria-label="Análise da prova">
+      <header>
+        <strong>{perfil.titulo || analysis.prova.title}</strong>
+        <small>{[perfil.disciplina, `${questoes.length} questões`, `${perfil.alternativas} alternativas`, perfil.permite_calculo ? "com cálculo" : "conceitual"].filter(Boolean).join(" · ")}</small>
+      </header>
+      <div className="exam-mix" role="img" aria-label={perfil.formatos.map((item) => `${item.nome}: ${Math.round((item.peso / total) * 100)}%`).join(", ")}>
+        {perfil.formatos.map((item, position) => <span key={item.nome} className={`mix-${position % 4}`} style={{ flexGrow: item.peso }} title={item.regra}>{item.nome} <b>{Math.round((item.peso / total) * 100)}%</b></span>)}
+      </div>
+      {perfil.estilo && <p className="exam-style">{perfil.estilo}</p>}
+      {temas.length > 0 && (
+        <div className="exam-topics">
+          <span>Temas cobrados</span>
+          <ul>
+            {temas.map((topic) => (
+              <li key={topic.tema}>{topic.estudar ? <Link className="chip chip-aula" href={studyHref(topic.estudar, topic.tema)} title={`Estudar em ${lectureLabel(topic.estudar.document_id, topic.estudar.page)}`}>{topic.tema}</Link> : <span className="chip chip-missing" title="Não achei esse tema nas aulas nem nos seus arquivos">{topic.tema}</span>}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <details className="exam-questions">
+        <summary>Questão por questão, com onde estudar</summary>
+        <ol>
+          {questoes.map((question) => (
+            <li key={question.numero}>
+              <b>{question.numero}</b>
+              <span><span>{question.resumo}</span><small>{question.formato}{question.tema ? ` · ${question.tema}` : ""}{question.gabarito ? ` · gabarito ${question.gabarito}` : ""}</small></span>
+              {question.estudar ? <Link className="secondary-button small-link" href={studyHref(question.estudar, question.tema || question.resumo)}><Icon name="page" size={14} />{lectureLabel(question.estudar.document_id, question.estudar.page)}</Link> : <small className="exam-missing">fora do acervo</small>}
+            </li>
+          ))}
+        </ol>
+      </details>
+      <button type="button" className="text-button" onClick={onRedo}>Analisar de novo</button>
+    </motion.section>
+  );
+}
+
 export default function Simulados() {
   const [phase, setPhase] = useState<Phase>("setup");
   const [scope, setScope] = useState<Scope>("recentes");
   const [mode, setMode] = useState<Mode>("treino");
   const [count, setCount] = useState(5);
+  const [examModel, setExamModel] = useState<Model>("padrao");
+  const [examId, setExamId] = useState<string | null>(null);
+  const [analysis, setAnalysis] = useState<Analysis | null>(null);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [analysisError, setAnalysisError] = useState("");
+  const analysisAbort = useRef<AbortController | null>(null);
+  const { files: uploads, remove: removeUpload } = useUploads();
+  const exams = useMemo(() => uploads?.filter((file) => file.kind === "prova") ?? [], [uploads]);
+  const myMaterials = useMemo(() => uploads?.filter((file) => file.kind === "material") ?? [], [uploads]);
+  const profile = examModel === "minha" && analysis && analysis.prova.id === examId ? analysis.perfil : null;
+  const optionCount = profile?.alternativas ?? 5;
   const [options, setOptions] = useState<Options | null>(null);
   const [slots, setSlots] = useState<Slot[]>([]);
   const [deck, setDeck] = useState<Item[]>([]);
@@ -107,7 +184,50 @@ export default function Simulados() {
 
   useEffect(() => {
     fetch("/api/simulado/opcoes").then((response) => (response.ok ? response.json() : null)).then((data) => data && setOptions(data)).catch(() => undefined);
-    return () => { run.current++; abort.current?.abort(); };
+    return () => { run.current++; abort.current?.abort(); analysisAbort.current?.abort(); };
+  }, []);
+
+  // sem materiais próprios, a opção "meus" volta para as aulas
+  useEffect(() => { if (uploads && !myMaterials.length && scope === "meus") setScope("todas"); }, [uploads, myMaterials.length, scope]);
+
+  /** A IA lê a prova enviada e descreve o formato e os temas. A análise fica guardada: não paga de novo. */
+  const analyze = useCallback(async (exam: Upload, force = false) => {
+    setExamId(exam.id);
+    setAnalysisError("");
+    const cached = savedAnalyses()[exam.id];
+    if (cached && !force) { setAnalysis(cached); return; }
+    setAnalysis(null);
+    setAnalyzing(true);
+    analysisAbort.current?.abort();
+    const controller = new AbortController();
+    analysisAbort.current = controller;
+    try {
+      const response = await fetch("/api/simulado/analisar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prova: exam.id, ai: aiPayload() }), signal: controller.signal });
+      if (!response.ok || !response.body) {
+        const body = await response.json().catch(() => null) as { detail?: { message?: string } } | null;
+        throw new Error(body?.detail?.message || "Não consegui falar com a API do Aster.");
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const parts = buffer.split("\n\n");
+        buffer = parts.pop() ?? "";
+        for (const part of parts) {
+          if (!part.startsWith("data: ")) continue;
+          const event = JSON.parse(part.slice(6)) as { type: string; data: Record<string, unknown> };
+          if (event.type === "analysis") { const result = event.data as unknown as Analysis; keepAnalysis(result); setAnalysis(result); }
+          if (event.type === "failed") setAnalysisError(String(event.data.message ?? "Não consegui analisar a prova."));
+        }
+      }
+    } catch (problem) {
+      if (!controller.signal.aborted) setAnalysisError((problem as Error).message);
+    } finally {
+      if (analysisAbort.current === controller) setAnalyzing(false);
+    }
   }, []);
 
   const lectureNumbers = useMemo(() => (options ? options.todas.map((item) => lectureNumber(item.id)) : Array.from({ length: 12 }, (_, position) => position + 1)), [options]);
@@ -115,7 +235,10 @@ export default function Simulados() {
   const recentLabel = useMemo(() => lectureList(recentNumbers.map((number) => `aula-${number}`)) || "Últimas aulas", [recentNumbers]);
   // mesma conta do servidor: no foco recente, cerca de um quarto das questões é revisão das aulas anteriores
   const reviewCount = scope === "recentes" ? Math.max(1, Math.round(count * (options?.revisao ?? 0.25))) : 0;
-  const scopeIds = useMemo(() => (options ? options[scope].map((item) => item.id) : scope === "recentes" ? ["aula-11", "aula-12"] : []), [options, scope]);
+  const scopeIds = useMemo(() => (scope === "meus" ? myMaterials.map((item) => item.id) : options ? options[scope].map((item) => item.id) : scope === "recentes" ? ["aula-11", "aula-12"] : []), [options, scope, myMaterials]);
+  // o banco conferido só serve para completar provas das aulas no formato da Prova 1
+  const bankAllowed = scope !== "meus" && !profile;
+  const formatLabel = profile ? (profile.titulo ? `no formato da sua prova (${profile.titulo})` : "no formato da sua prova") : "no formato da Prova 1";
   const point = useCallback((target: string, label: string, gesture: NonNullable<CursorState>["gesture"]) => setCursor({ target, label, gesture, key: ++cursorKey.current }), []);
 
   /** Questões do banco fixo, para completar quando a IA não escreve todas (ou não há chave). */
@@ -163,7 +286,7 @@ export default function Simulados() {
     })();
 
     try {
-      const response = await fetch("/api/simulado/runs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope, count, ai: aiPayload() }), signal: controller.signal });
+      const response = await fetch("/api/simulado/runs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope, count, perfil: profile ?? undefined, ai: aiPayload() }), signal: controller.signal });
       if (!response.ok || !response.body) {
         const body = await response.json().catch(() => null) as { detail?: { message?: string } } | null;
         throw new Error(body?.detail?.message || "Não consegui falar com a API do Aster.");
@@ -218,8 +341,17 @@ export default function Simulados() {
     await browse;
     if (!alive()) return;
     const missing = count - written.length;
-    const complete = missing > 0 ? [...written, ...fromBank(missing, written)] : written;
-    if (missing > 0) {
+    if (missing > 0 && !bankAllowed) {
+      // com os materiais do aluno ou a prova dele, o banco (das aulas, no formato da Prova 1) não combina
+      if (!written.length) {
+        setNote(failure || "A IA não conseguiu escrever a prova agora. Tente de novo.");
+        setCursor(null);
+        return;
+      }
+      setNote(`A IA escreveu ${written.length} de ${count} questões; as outras não passaram na conferência.`);
+    }
+    const complete = missing > 0 && bankAllowed ? [...written, ...fromBank(missing, written)] : written;
+    if (missing > 0 && bankAllowed) {
       for (let position = written.length; position < complete.length; position++) {
         if (!alive()) return;
         setDeck(complete.slice(0, position + 1));
@@ -234,7 +366,7 @@ export default function Simulados() {
     setDeck(complete);
     setReady(true);
     point("start-exam", "Prova pronta", "click");
-  }, [scope, count, fromBank, point]);
+  }, [scope, count, profile, bankAllowed, fromBank, point]);
 
   const current = deck[index];
   const score = deck.filter((item) => answers[item.id] === item.answer).length;
@@ -290,12 +422,12 @@ export default function Simulados() {
               <div className="setup-form">
                 <header>
                   <h1>Uma prova nova a cada vez.</h1>
-                  <p>O Aster lê os slides e escreve questões inéditas no formato da Prova 1, com o gabarito comentado.</p>
+                  <p>O Aster lê os slides e escreve questões inéditas {formatLabel}, com o gabarito comentado. Pode ser com as aulas ou com os seus arquivos.</p>
                 </header>
 
                 <fieldset className="quiz-field">
-                  <legend><span className="setup-step">1</span>Quer que use todas as aulas ou só depois da primeira prova?</legend>
-                  <div className="scope-cards">
+                  <legend><span className="setup-step">1</span>De onde saem as questões?</legend>
+                  <div className="scope-cards is-three">
                     {(["recentes", "todas"] as Scope[]).map((value) => (
                       <label key={value} className={`scope-card ${scope === value ? "is-on" : ""}`}>
                         <input type="radio" name="scope" value={value} checked={scope === value} onChange={() => setScope(value)} />
@@ -309,12 +441,63 @@ export default function Simulados() {
                         </span>
                       </label>
                     ))}
+                    <label className={`scope-card ${scope === "meus" ? "is-on" : ""}`} onClick={(event) => { if (!myMaterials.length) { event.preventDefault(); window.dispatchEvent(new CustomEvent(OPEN_MATERIALS_EVENT)); } }}>
+                      <input type="radio" name="scope" value="meus" checked={scope === "meus"} onChange={() => setScope("meus")} disabled={!myMaterials.length} />
+                      <span className="scope-check" aria-hidden="true"><Icon name={myMaterials.length ? "check" : "plus"} size={13} strokeWidth={3} /></span>
+                      <strong>Meus materiais</strong>
+                      <small>{myMaterials.length ? `${myMaterials.length} ${myMaterials.length === 1 ? "arquivo enviado" : "arquivos enviados"}, ${myMaterials.reduce((total, file) => total + file.pages, 0)} páginas` : "Envie PDFs, PowerPoints ou Word para treinar com eles"}</small>
+                      <span className="scope-files" aria-hidden="true">
+                        {myMaterials.slice(0, 3).map((file) => <i key={file.id}>{file.title}</i>)}
+                        {myMaterials.length > 3 && <i>+{myMaterials.length - 3}</i>}
+                      </span>
+                    </label>
                   </div>
+                </fieldset>
+
+                <fieldset className="quiz-field">
+                  <legend><span className="setup-step">2</span>Em que formato?</legend>
+                  <div className="scope-cards">
+                    <label className={`scope-card ${examModel === "padrao" ? "is-on" : ""}`}>
+                      <input type="radio" name="model" checked={examModel === "padrao"} onChange={() => setExamModel("padrao")} />
+                      <span className="scope-check" aria-hidden="true"><Icon name="check" size={13} strokeWidth={3} /></span>
+                      <strong>Prova 1 da turma</strong>
+                      <small>Cinco alternativas: caso prático, afirmações e asserção e razão</small>
+                    </label>
+                    <label className={`scope-card ${examModel === "minha" ? "is-on" : ""}`}>
+                      <input type="radio" name="model" checked={examModel === "minha"} onChange={() => setExamModel("minha")} />
+                      <span className="scope-check" aria-hidden="true"><Icon name="check" size={13} strokeWidth={3} /></span>
+                      <strong>Uma prova minha</strong>
+                      <small>Envie uma prova e o Aster imita o formato e os temas dela</small>
+                    </label>
+                  </div>
+                  <AnimatePresence initial={false}>
+                    {examModel === "minha" && (
+                      <motion.div className="exam-model" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.3, ease }}>
+                        {exams.length > 0 && (
+                          <ul className="upload-list exam-picker" role="radiogroup" aria-label="Provas enviadas">
+                            {exams.map((exam) => (
+                              <UploadRow
+                                key={exam.id}
+                                file={exam}
+                                selected={examId === exam.id}
+                                leading={<button type="button" className="exam-pick" role="radio" aria-checked={examId === exam.id} aria-label={`Usar ${exam.title}`} onClick={() => analyze(exam)} />}
+                                onDelete={(id) => { if (id === examId) { setExamId(null); setAnalysis(null); } void removeUpload(id); }}
+                              />
+                            ))}
+                          </ul>
+                        )}
+                        <UploadDrop kind="prova" compact label={exams.length ? "Enviar outra prova" : "Envie a prova (PDF, PPTX ou Word)"} onSent={(exam) => analyze(exam)} />
+                        {analyzing && <p className="analysis-wait"><Mascot mood="thinking" size={34} /><span>Lendo a prova: tipos de questão, alternativas, estilo e temas cobrados…</span></p>}
+                        {analysisError && <p className="sheet-error" role="alert">{analysisError}</p>}
+                        {analysis && analysis.prova.id === examId && <ExamAnalysis analysis={analysis} onRedo={() => analyze(analysis.prova, true)} />}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </fieldset>
 
                 <div className="setup-row">
                   <fieldset className="quiz-field">
-                    <legend><span className="setup-step">2</span>Quantas questões?</legend>
+                    <legend><span className="setup-step">3</span>Quantas questões?</legend>
                     <div className="segmented">
                       {[3, 5, 8, 10].map((value) => (
                         <label key={value}>
@@ -325,7 +508,7 @@ export default function Simulados() {
                     </div>
                   </fieldset>
                   <fieldset className="quiz-field">
-                    <legend><span className="setup-step">3</span>Quando corrigir?</legend>
+                    <legend><span className="setup-step">4</span>Quando corrigir?</legend>
                     <div className="segmented">
                       <label><input type="radio" name="mode" checked={mode === "treino"} onChange={() => setMode("treino")} /><span>A cada questão</span></label>
                       <label><input type="radio" name="mode" checked={mode === "prova"} onChange={() => setMode("prova")} /><span>Só no final</span></label>
@@ -343,17 +526,19 @@ export default function Simulados() {
                   {reviewCount > 0 && <motion.span className="is-review" initial={{ flexGrow: 0 }} animate={{ flexGrow: reviewCount }} transition={{ type: "spring", stiffness: 260, damping: 28 }} />}
                 </div>
                 <ul className="ticket-legend">
-                  <li><i className="is-main" /><b>{count - reviewCount}</b> {scope === "recentes" ? `das ${recentLabel.toLowerCase()}` : "de todas as aulas"}</li>
+                  <li><i className="is-main" /><b>{count - reviewCount}</b> {scope === "recentes" ? `das ${recentLabel.toLowerCase()}` : scope === "meus" ? "dos seus arquivos" : "de todas as aulas"}</li>
                   {reviewCount > 0 && <li><i className="is-review" /><b>{reviewCount}</b> de revisão das anteriores</li>}
                 </ul>
                 <ul className="ticket-facts">
-                  <li><Icon name="check" size={14} strokeWidth={2.6} />5 alternativas, de A a E</li>
-                  <li><Icon name="check" size={14} strokeWidth={2.6} />Afirmações, caso prático, asserção e razão</li>
+                  <li><Icon name="check" size={14} strokeWidth={2.6} />{optionCount} alternativas, de A a {KEYS[optionCount - 1]}</li>
+                  <li><Icon name="check" size={14} strokeWidth={2.6} />{profile ? profile.formatos.map((item) => item.nome).join(", ") : "Afirmações, caso prático, asserção e razão"}</li>
+                  {profile && profile.temas.length > 0 && <li><Icon name="check" size={14} strokeWidth={2.6} />Nos temas que a sua prova cobra</li>}
                   <li><Icon name="check" size={14} strokeWidth={2.6} />Gabarito comentado e conferido</li>
                   <li><Icon name="check" size={14} strokeWidth={2.6} />Correção {mode === "treino" ? "a cada questão" : "só no final, como na prova"}</li>
                 </ul>
-                <button type="button" className="primary-button ticket-go" onClick={build}>Montar a prova<Icon name="right" size={18} /></button>
-                <small className="quiz-hint">{options && !options.ia && !aiPayload() ? "Sem chave de IA: as questões virão do banco conferido. Coloque a sua em Modelos de IA, no topo." : "As questões aparecem conforme ficam prontas."}</small>
+                <button type="button" className="primary-button ticket-go" onClick={build} disabled={examModel === "minha" && !profile}>Montar a prova<Icon name="right" size={18} /></button>
+                {examModel === "minha" && !profile && <small className="quiz-hint">{analyzing ? "Esperando a análise da prova." : "Envie ou escolha uma prova no passo 2."}</small>}
+                <small className="quiz-hint">{options && !options.ia && !aiPayload() ? (bankAllowed ? "Sem chave de IA: as questões virão do banco conferido. Coloque a sua em Modelos de IA, no topo." : "Para montar com seus arquivos ou no formato da sua prova, coloque sua chave de IA em Modelos de IA, no topo.") : "As questões aparecem conforme ficam prontas."}</small>
               </aside>
             </motion.section>
           )}
@@ -364,7 +549,7 @@ export default function Simulados() {
                 <Mascot mood={ready ? "success" : "writing"} size={54} />
                 <div>
                   <h2 data-cursor="build-title">{ready ? "Prova pronta." : deck.length ? "Escrevendo as questões" : checking ? "Conferindo o gabarito" : slots.length ? "Lendo os slides sorteados" : "Sorteando as páginas"}</h2>
-                  <p>{ready ? `${deck.length} questões${model ? `, escritas com ${model}` : ""}${verified ? ". Gabarito conferido numa segunda leitura" : ""}.` : `${scope === "recentes" ? "Só depois da primeira prova" : "Todas as aulas"} · ${count} questões no formato da Prova 1`}</p>
+                  <p>{ready ? `${deck.length} questões${model ? `, escritas com ${model}` : ""}${verified ? ". Gabarito conferido numa segunda leitura" : ""}.` : `${scope === "recentes" ? "Só depois da primeira prova" : scope === "meus" ? "Seus materiais" : "Todas as aulas"} · ${count} questões ${formatLabel}`}</p>
                 </div>
                 <span className="build-count"><b>{deck.length}</b> de {count}</span>
               </header>
@@ -378,7 +563,7 @@ export default function Simulados() {
                         {slot.document_id ? (
                           <>
                             <strong>{lectureLabel(slot.document_id)}</strong>
-                            <small>{slot.format}</small>
+                            <small>{slot.format}{slot.topic ? ` · ${slot.topic}` : ""}</small>
                             <small>p. {slot.pages[0]} a {slot.pages[slot.pages.length - 1]}</small>
                           </>
                         ) : <small>Sorteando</small>}

@@ -28,6 +28,7 @@ e responde citando cada fonte. Cada passo aparece na tela no momento em que acon
 - [A busca nas aulas](#-a-busca-nas-aulas)
 - [Modelos e chaves](#-modelos-e-chaves)
 - [Laboratório](#-laboratório)
+- [Seus arquivos](#-seus-arquivos)
 - [Simulados](#-simulados)
 - [Rotas da API](#-rotas-da-api)
 - [Segurança](#-segurança)
@@ -47,6 +48,8 @@ e responde citando cada fonte. Cada passo aparece na tela no momento em que acon
 | **Entende como o aluno escreve** | Erro de digitação, abreviação e falta de acento não atrapalham: "overflitting" vira overfitting e "front" acha frontend. Só é recusado o que não tem nada a ver com a matéria ou tenta burlar as regras. |
 | **Lembra de você** | Guarda fatos curtos que o aluno conta (nome, como prefere estudar) e retoma a conversa pelo contexto. Um "oi" é respondido direto, sem montar a investigação. |
 | **Não para se um modelo cair** | Há uma fila de modelos do Gemini, do ChatGPT e da NVIDIA. Se um falha, o próximo assume com o que já foi achado. |
+| **Estuda com os seus arquivos** | O aluno envia PDFs, PowerPoints (.pptx) ou Word (.docx) e o Aster passa a pesquisar, citar e montar simulados com eles, junto com as aulas. |
+| **Imita a sua prova** | Envie uma prova de verdade: a IA lê, descreve o formato e os temas cobrados, mostra onde estudar cada questão e escreve simulados no mesmo formato. |
 | **Explica a si mesmo** | O Laboratório mostra, com os dados reais, as 8 etapas que uma pergunta percorre, cada uma ligada à aula que a ensina. |
 
 ## <img src="docs/icones/telas.svg" width="22" align="center" alt=""> Telas
@@ -104,7 +107,7 @@ npm run dev
 
 Abra `http://127.0.0.1:3000`, clique no botão de modelo no topo e cole a **sua chave de IA** (o Gemini tem plano gratuito em [aistudio.google.com/apikey](https://aistudio.google.com/apikey)). Não precisa de `.env`.
 
-Os arquivos `Aula 1.pdf` a `Aula 12.pdf` já vêm na raiz do projeto. Outros PDFs entram por `data/materials/`.
+Os arquivos `Aula 1.pdf` a `Aula 12.pdf` já vêm na raiz do projeto. Outros PDFs entram por `data/materials/` (para todo mundo) ou pelo botão **aulas +** no topo do site (só para quem enviou; veja [Seus arquivos](#-seus-arquivos)).
 
 `npm run dev` escuta só neste computador. Para abrir no celular, use `npm run dev:rede` numa rede confiável.
 
@@ -204,6 +207,15 @@ A rota `/laboratorio` mostra o caminho de uma pergunta dentro do Aster, com os d
 
 Quando o Aster cita uma página coberta por uma etapa, a resposta oferece abri-la no Laboratório.
 
+## <img src="docs/icones/busca.svg" width="22" align="center" alt=""> Seus arquivos
+
+O botão **12 aulas +** na barra do topo abre o painel **Seus materiais**. Ali o aluno arrasta PDFs, PowerPoints (.pptx) ou Word (.docx), até 25 MB e 12 arquivos.
+
+- **Tudo vira PDF.** O PowerPoint e o Word são convertidos pelo LibreOffice, quando ele está instalado (fica igual ao original), ou por um conversor próprio que monta uma página por slide, com título, tópicos, imagens e anotações. A partir daí, busca, citações e visualizador funcionam igual às aulas.
+- **Entra no acervo de quem enviou.** O arquivo ganha um id `up-...`, aparece no texto de regras do agente como "enviado pelo aluno" e amplia o escopo: uma pergunta sobre o conteúdo dele é aceita mesmo que não seja de IA.
+- **Só para quem enviou.** Cada navegador tem um espaço próprio, marcado por um cookie `HttpOnly` criado no primeiro envio. Outros visitantes não veem, não buscam e não abrem os arquivos. Espaços parados por 30 dias são apagados (`data/uploads/`).
+- **Recusas claras.** PDF escaneado (só imagem), com senha, `.ppt`/`.doc` antigos, arquivo grande demais ou em outro formato voltam com o motivo.
+
 ## <img src="docs/icones/simulados.svg" width="22" align="center" alt=""> Simulados
 
 A rota `/simulados` monta **uma prova diferente a cada vez**. O Aster sorteia páginas dos slides e a IA escreve questões inéditas no formato da Prova 1 da turma:
@@ -212,7 +224,15 @@ A rota `/simulados` monta **uma prova diferente a cada vez**. O Aster sorteia p�
 - três formatos que se alternam: afirmações (I–IV), caso prático e asserção e razão, sempre conceituais, sem conta;
 - um comentário para cada alternativa, como num gabarito comentado, e a página da aula que sustenta a resposta.
 
-Antes de montar, a tela pergunta: **quer que use todas as aulas ou só depois da primeira prova?** A segunda opção foca nas aulas 11 e 12 (a Prova 1 cobriu da 1 à 10) e traz cerca de um quarto das questões das aulas anteriores, como revisão.
+Antes de montar, a tela pergunta **de onde saem as questões**: todas as aulas, só depois da primeira prova (foco nas aulas 11 e 12, com cerca de um quarto de revisão das anteriores) ou **meus materiais**, os arquivos que o aluno enviou.
+
+E pergunta **em que formato**: o da Prova 1 da turma ou **uma prova minha**. Na segunda opção o aluno envia uma prova (PDF, PPTX ou Word) e a IA analisa:
+
+- os tipos de questão e a proporção de cada um, com uma regra de montagem para cada tipo;
+- 4 ou 5 alternativas, se cobra cálculo e o estilo (tamanho dos enunciados, dificuldade);
+- os temas cobrados e, questão por questão, a página das aulas ou dos arquivos do aluno onde estudar aquilo.
+
+O simulado passa a seguir esse perfil: cada questão parte de um tema da prova, a página vem da busca por esse tema, e o formato e o número de alternativas são os da prova enviada. A análise fica guardada no navegador, para não pagar de novo.
 
 O servidor confere cada questão antes de mostrar:
 
@@ -238,7 +258,10 @@ A documentação interativa fica em `http://127.0.0.1:8000/docs` (Swagger) e `/r
 | `GET`, `POST`, `PUT` | `/api/admin/...` | Senha, sessão e limites do dono do site |
 | `GET`, `PUT`, `DELETE` | `/api/settings/...` e `/api/providers/...` | Chave e fila do site (só o dono, logado) |
 | `GET` | `/api/lab/...` | Dados reais de cada etapa do Laboratório |
-| `POST` | `/api/simulado/runs` | Monta uma prova nova (escopo e número de questões) e envia as questões em SSE |
+| `POST` | `/api/simulado/runs` | Monta uma prova nova (escopo, número de questões e, se houver, o perfil da prova do aluno) e envia as questões em SSE |
+| `POST` | `/api/simulado/analisar` | Lê uma prova enviada e devolve, em SSE, o formato, os temas e onde estudar cada questão |
+| `GET`, `POST` | `/api/uploads` | Lista ou envia um arquivo do aluno (corpo bruto, nome no cabeçalho `X-Arquivo-Nome`, `?tipo=material` ou `prova`) |
+| `DELETE` | `/api/uploads/{id}` | Apaga um arquivo do aluno |
 
 Todo erro volta no mesmo formato, com uma mensagem em português. Na tela, o site mostra sempre o número junto, por exemplo `429 · Muitas perguntas seguidas. Espere 20 s e tente de novo.` ou `502 · A API do Aster não está rodando.`:
 
@@ -253,7 +276,8 @@ Todo erro volta no mesmo formato, com uma mensagem em português. Na tela, o sit
 | 403 | `csrf` | Pedido que muda algo sem vir do painel do site |
 | 404 | `route_not_found` | Rota inexistente |
 | 405 | `method_not_allowed` | Método HTTP errado |
-| 413 | `payload_too_large` | Corpo maior que 64 KB |
+| 413 | `payload_too_large` | Corpo maior que 64 KB (no envio de arquivo, maior que 25 MB) |
+| 422 | `no_text`, `protected`, `unsupported`, `too_many_files` | Arquivo enviado que não dá para ler, com o motivo |
 | 429 | `too_many_questions`, `daily_limit`, `site_daily_limit` | Passou do limite por minuto, por dia ou do site, com `Retry-After` |
 | 500 | `internal_error` | Erro inesperado; o detalhe fica só no log do servidor |
 
@@ -287,7 +311,8 @@ Falhas do modelo durante uma pergunta (sem cota, fora do ar, resposta inválida)
 │   ├── admin.py         # senha e sessão do dono, chave do site cifrada e limites
 │   ├── visitor.py       # chave de cada visitante, válida só durante a consulta
 │   ├── lab.py           # dados das etapas do Laboratório
-│   ├── simulado.py      # provas novas escritas pela IA no formato da Prova 1
+│   ├── simulado.py      # provas novas escritas pela IA e análise da prova enviada pelo aluno
+│   ├── uploads.py       # arquivos do aluno: espaço por navegador e conversão de PPTX e DOCX para PDF
 │   ├── eval_set.py      # as 26 perguntas de avaliação
 │   └── test_main.py     # testes da API
 ├── app/                 # rotas do site: Estudar, Laboratório e Simulados

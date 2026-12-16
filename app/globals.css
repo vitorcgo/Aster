@@ -1605,3 +1605,89 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .error-screen h1 { font-size: clamp(26px, 4vw, 38px); font-weight: 700; letter-spacing: -0.02em; }
 .error-screen p { max-width: 460px; color: var(--on-sky-2); }
 .error-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 8px; }
+
+/* ------------------------------------------------------------------ arquivos do aluno */
+.status-materials { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; transition: background-color 150ms ease, transform 140ms var(--ease-out); }
+.status-materials:hover { background-color: var(--glass-tint-2); }
+.status-materials:active { transform: scale(0.96); }
+.status-materials svg { color: var(--lime); }
+@media (max-width: 1100px) {
+  .status-count.status-materials { display: inline-flex; padding: 7px 10px; }
+  .status-materials span { display: none; }
+}
+.inline-link { display: inline; padding: 0; color: var(--lime); font: inherit; font-weight: 600; text-decoration: underline; text-decoration-color: var(--lime-line); text-underline-offset: 3px; cursor: pointer; }
+.inline-link:hover { text-decoration-color: var(--lime); }
+.acervo-label.is-upload { color: var(--roof-light); font-size: 10px; letter-spacing: 0.02em; }
+
+.upload-drop-wrap { display: flex; flex-direction: column; gap: 8px; }
+.upload-drop { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 22px 18px; border-radius: 16px; border: 1.5px dashed var(--lime-line); background: var(--glass-tint); text-align: center; cursor: pointer; transition: background-color 160ms ease, border-color 160ms ease, transform 140ms var(--ease-out); }
+.upload-drop:hover, .upload-drop.is-over { background: var(--lime-soft); border-color: var(--lime); }
+.upload-drop.is-over { transform: scale(1.01); }
+.upload-drop:focus-within { outline: 2px solid var(--lime); outline-offset: 2px; }
+.upload-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.upload-drop strong { font-size: 15.5px; font-weight: 640; color: var(--on-sky); }
+.upload-drop small { font-size: 13px; color: var(--on-sky-3); }
+.upload-drop-icon { display: grid; place-items: center; width: 42px; height: 42px; margin-bottom: 4px; border-radius: 12px; background: var(--lime-soft); color: var(--lime); }
+.upload-drop.is-compact { flex-direction: row; justify-content: flex-start; gap: 12px; padding: 12px 14px; text-align: left; }
+.upload-drop.is-compact .upload-drop-icon { width: 36px; height: 36px; margin: 0; flex: none; }
+.upload-drop.is-compact strong { display: block; font-size: 14.5px; }
+.upload-drop.is-compact small { display: block; }
+.upload-status { display: flex; align-items: center; gap: 8px; overflow: hidden; padding: 8px 10px; border-radius: 10px; background: var(--glass-tint); font-size: 13.5px; color: var(--on-sky-2); }
+.upload-status b { font-weight: 600; color: var(--on-sky); word-break: break-word; }
+.upload-status > span { flex: 1; min-width: 0; }
+.upload-status.is-bad { background: var(--bad-soft); color: var(--bad); }
+.upload-status .icon-button { width: 28px; height: 28px; flex: none; }
+.upload-spinner { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid var(--lime-line); border-top-color: var(--lime); animation: upload-spin 0.8s linear infinite; }
+@keyframes upload-spin { to { transform: rotate(360deg); } }
+
+.upload-list { display: flex; flex-direction: column; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.upload-row { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 10px; border-radius: 12px; background: var(--glass-tint); border: 1px solid var(--glass-line-soft); transition: border-color 160ms ease, background-color 160ms ease; }
+.upload-row.is-on { border-color: var(--lime); background: var(--lime-soft); }
+.upload-format { flex: none; padding: 3px 6px; border-radius: 6px; font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; background: var(--bad-soft); color: var(--bad); }
+.upload-format[data-format="PowerPoint"] { background: var(--roof-soft); color: var(--roof-light); }
+.upload-format[data-format="Word"] { background: rgba(58, 134, 245, 0.2); color: var(--sky-300); }
+.upload-name { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.upload-name b { font-size: 14.5px; font-weight: 600; color: var(--on-sky); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upload-name small { font-size: 12.5px; color: var(--on-sky-3); }
+.upload-row .icon-button { width: 32px; height: 32px; flex: none; }
+.exam-pick { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--glass-line-soft); background: transparent; cursor: pointer; transition: border-color 150ms ease, box-shadow 150ms ease; }
+.exam-pick:hover { border-color: var(--lime-line); }
+.exam-pick[aria-checked="true"] { border-color: var(--lime); box-shadow: inset 0 0 0 4px var(--lime-ink), inset 0 0 0 10px var(--lime); }
+
+.scope-cards.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1040px) { .scope-cards.is-three { grid-template-columns: 1fr; } }
+.scope-files { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.scope-files i { max-width: 100%; padding: 2px 7px; border-radius: 6px; font-style: normal; font-size: 11.5px; color: var(--roof-light); background: var(--roof-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scope-card:has(input:disabled) { cursor: pointer; border-style: dashed; }
+
+.exam-model { display: flex; flex-direction: column; gap: 10px; overflow: hidden; padding-top: 4px; }
+.analysis-wait { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--on-sky-2); }
+.exam-analysis { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 16px; background: var(--glass-tint); border: 1px solid var(--lime-line); }
+.exam-analysis header { display: flex; flex-direction: column; gap: 2px; }
+.exam-analysis header strong { font-size: 16px; font-weight: 650; color: var(--lime); }
+.exam-analysis header small { font-size: 13px; color: var(--on-sky-2); }
+.exam-analysis > .text-button { align-self: flex-start; }
+.exam-mix { display: flex; gap: 4px; min-height: 30px; }
+.exam-mix span { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: var(--lime-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.exam-mix span b { font-weight: 700; opacity: 0.7; }
+.exam-mix .mix-0 { background: var(--lime); }
+.exam-mix .mix-1 { background: var(--roof-light); }
+.exam-mix .mix-2 { background: var(--sky-300); }
+.exam-mix .mix-3 { background: var(--good); }
+.exam-style { font-size: 13.5px; line-height: 1.5; color: var(--on-sky-2); }
+.exam-topics { display: flex; flex-direction: column; gap: 6px; }
+.exam-topics > span { font-size: 12.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--on-sky-3); }
+.exam-topics ul { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.chip-missing { background: var(--glass-tint); color: var(--on-sky-3); border: 1px dashed var(--glass-line-soft); }
+.exam-questions summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--on-sky); }
+.exam-questions ol { display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow: auto; list-style: none; margin: 10px 0 0; padding: 0 4px 0 0; }
+.exam-questions li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--glass-tint); }
+.exam-questions li > b { flex: none; width: 24px; font-family: var(--font-mono); font-size: 13px; color: var(--lime); }
+.exam-questions li > span { display: flex; flex-direction: column; flex: 1; min-width: 0; font-size: 13.5px; color: var(--on-sky); }
+.exam-questions li > span small { font-size: 12px; color: var(--on-sky-3); }
+.exam-questions .small-link { height: 32px; padding: 0 10px; font-size: 12.5px; border-radius: 9px; flex: none; }
+.exam-missing { flex: none; font-size: 12px; color: var(--on-sky-3); }
+@media (max-width: 640px) {
+  .exam-questions li { flex-wrap: wrap; }
+  .exam-mix { flex-direction: column; }
+}

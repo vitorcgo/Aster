@@ -1,3 +1,5 @@
+import { uploadTitle } from "./uploads";
+
 export type LectureSource = {
   kind: "aula";
   id: string;
@@ -31,7 +33,7 @@ export type PagePayload = {
 
 export type AnswerBlock = { text: string; citation_ids: string[] };
 
-export type Material = { id: string; title: string; subject: string; pages: number };
+export type Material = { id: string; title: string; subject: string; pages: number; upload?: boolean };
 
 export type RunEvent = {
   run_id: string;
@@ -230,8 +232,10 @@ export function eventDwell(event: RunEvent): number {
 }
 
 export function lectureLabel(documentId: string, page?: number) {
-  const number = documentId.match(/\d+/)?.[0];
-  const name = number ? `Aula ${number}` : documentId;
+  // arquivo enviado pelo aluno: o nome que ele deu ("Resumo de História, p. 3")
+  const upload = documentId.startsWith("up-") ? (uploadTitle(documentId) ?? "Seu arquivo") : null;
+  const number = upload ? null : documentId.match(/\d+/)?.[0];
+  const name = upload ? (upload.length > 34 ? `${upload.slice(0, 32)}…` : upload) : number ? `Aula ${number}` : documentId;
   return page ? `${name}, p. ${page}` : name;
 }
 

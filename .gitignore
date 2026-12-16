@@ -10,6 +10,7 @@
 !.env.example
 node_modules/
 /data/materials/
+/data/uploads/
 /data/settings.json
 /data/secret.key
 /data/codigo-de-configuracao.txt

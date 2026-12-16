@@ -14,6 +14,7 @@ import { TopBar } from "./TopBar";
 import { addFact, loadMemory, saveMemory } from "@/lib/memory";
 import { forgetDrawn, waitForDrawn } from "@/lib/draw";
 import { rememberRun } from "@/lib/lab";
+import { OPEN_MATERIALS_EVENT, UPLOADS_EVENT, rememberTitles } from "@/lib/uploads";
 import { applyEvent, eventDwell, lectureLabel, newTurn, type LectureSource, type Material, type PagePayload, type RunEvent, type Source, type TraceNode, type Turn } from "@/lib/aster";
 import { aiPayload } from "@/lib/ai";
 import { ApiError, apiError } from "@/lib/errors";
@@ -59,6 +60,8 @@ function gate(ref: { current: (() => void) | null }, timeout: number) {
 export function Studio({ active = true }: { active?: boolean }) {
   const [restored] = useState(readSession);
   const [materials, setMaterials] = useState<Material[]>([]);
+  const mine = materials.filter((item) => item.upload).length;
+  const lectures = materials.length - mine;
   const [draft, setDraft] = useState("");
   // memória duradoura: fatos que o aluno contou, guardados neste navegador
   const [memory, setMemory] = useState<string[]>([]);
@@ -120,11 +123,14 @@ export function Studio({ active = true }: { active?: boolean }) {
     const load = (attempt: number) => {
       fetch("/api/materials")
         .then((response) => (response.ok ? response.json() : Promise.reject()))
-        .then((list: Material[]) => { if (alive) setMaterials(list); })
+        .then((list: Material[]) => { if (alive) { setMaterials(list); rememberTitles(list.filter((item) => item.upload)); } })
         .catch(() => { if (alive && attempt < 20) timer = window.setTimeout(() => load(attempt + 1), 3000); });
     };
     load(0);
-    return () => { alive = false; window.clearTimeout(timer); };
+    // arquivo enviado ou apagado no painel "Seus materiais": o mapa do acervo acompanha
+    const reload = () => load(20);
+    window.addEventListener(UPLOADS_EVENT, reload);
+    return () => { alive = false; window.clearTimeout(timer); window.removeEventListener(UPLOADS_EVENT, reload); };
   }, []);
 
   // Link vindo dos simulados ou do laboratório: /?source=aula-6&page=23&q=...
@@ -572,7 +578,8 @@ export function Studio({ active = true }: { active?: boolean }) {
               </motion.div>
               <motion.p className="hero-title" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08, duration: 0.6, ease: [0.23, 1, 0.32, 1] }}>O que você quer entender hoje?</motion.p>
               <motion.p className="hero-lede" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.16, duration: 0.6, ease: [0.23, 1, 0.32, 1] }}>
-                O Aster pesquisa nas {materials.length || 12} aulas, abre a página certa e complementa com a web, mostrando cada fonte.
+                {mine ? `O Aster pesquisa nas ${lectures} aulas e ${mine === 1 ? "no seu arquivo" : `nos seus ${mine} arquivos`}, abre a página certa e complementa com a web, mostrando cada fonte.` : `O Aster pesquisa nas ${lectures || 12} aulas, abre a página certa e complementa com a web, mostrando cada fonte.`}
+                {" "}<button type="button" className="inline-link" onClick={() => window.dispatchEvent(new CustomEvent(OPEN_MATERIALS_EVENT))}>{mine ? "Ver seus arquivos" : "Envie seus PDFs e slides"}</button>
               </motion.p>
               <Composer value={draft} onChange={setDraft} onSubmit={ask} onStop={stop} running={running} size="hero" autoFocus />
               <motion.ul className="suggestions" initial="hidden" animate="shown" variants={{ shown: { transition: { staggerChildren: 0.05, delayChildren: 0.3 } } }} aria-label="Sugestões de perguntas">

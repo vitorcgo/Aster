@@ -8,8 +8,10 @@ import { Mascot, type MascotMood } from "./Mascot";
 import { ModelSettings, SETTINGS_EVENT } from "./ModelSettings";
 import { faviconUrl } from "@/lib/aster";
 import { AI_EVENT, loadAI, type VisitorAI } from "@/lib/ai";
+import { OPEN_MATERIALS_EVENT, UPLOADS_EVENT } from "@/lib/uploads";
+import { MaterialsSheet } from "./MaterialsSheet";
 
-type Health = { mode: "ai" | "local"; materials: number; passages: number; model: string | null; provider: string | null } | null | "offline";
+type Health = { mode: "ai" | "local"; materials: number; uploads?: number; passages: number; model: string | null; provider: string | null } | null | "offline";
 
 const PROVIDER_SITE: Record<string, string> = { gemini: "gemini.google.com", openai: "openai.com", nvidia: "nvidia.com" };
 
@@ -27,6 +29,7 @@ function prettyModel(model: string) {
 export function TopBar({ current, mood = "idle", onHome }: { current: "/" | "/simulados" | "/laboratorio"; mood?: MascotMood; onHome?: () => void }) {
   const [health, setHealth] = useState<Health>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [materialsOpen, setMaterialsOpen] = useState(false);
   // as chaves do visitante mandam no que aparece aqui: é com elas que as perguntas dele rodam
   const [own, setOwn] = useState<VisitorAI>({ keys: {}, chain: [] });
   useEffect(() => {
@@ -52,8 +55,11 @@ export function TopBar({ current, mood = "idle", onHome }: { current: "/" | "/si
     load();
     const timer = window.setInterval(() => load(), 30000);
     const onChange = () => load();
+    const openMaterials = () => setMaterialsOpen(true);
     window.addEventListener(SETTINGS_EVENT, onChange);
-    return () => { window.clearInterval(timer); window.removeEventListener(SETTINGS_EVENT, onChange); };
+    window.addEventListener(UPLOADS_EVENT, onChange);
+    window.addEventListener(OPEN_MATERIALS_EVENT, openMaterials);
+    return () => { window.clearInterval(timer); window.removeEventListener(SETTINGS_EVENT, onChange); window.removeEventListener(UPLOADS_EVENT, onChange); window.removeEventListener(OPEN_MATERIALS_EVENT, openMaterials); };
   }, [load]);
 
   return (
@@ -77,7 +83,13 @@ export function TopBar({ current, mood = "idle", onHome }: { current: "/" | "/si
       <div className="status">
         {health === null && <span className="status-chip">Conectando</span>}
         {health === "offline" && <span className="status-chip is-bad">API desligada</span>}
-        {health && health !== "offline" && <span className="status-chip status-count">{health.materials} aulas</span>}
+        {health && health !== "offline" && (
+          <button type="button" className="status-chip status-count status-materials" onClick={() => setMaterialsOpen(true)} aria-haspopup="dialog" title="Enviar e ver seus PDFs e slides">
+            <Icon name="book" size={14} />
+            <span>{health.materials - (health.uploads ?? 0)} aulas{health.uploads ? ` + ${health.uploads} seus` : ""}</span>
+            <Icon name="plus" size={13} strokeWidth={2.4} />
+          </button>
+        )}
         {ownProviders.length > 0 ? (
           <button type="button" className={`status-chip status-model ${ownModel || own.keys.gemini ? "is-ai" : "is-warn"}`} onClick={() => setSettingsOpen(true)} aria-haspopup="dialog" title="Usando a sua chave">
             <img src={faviconUrl(PROVIDER_SITE[ownModel?.provider ?? ownProviders[0]])} alt="" width="15" height="15" />
@@ -93,6 +105,7 @@ export function TopBar({ current, mood = "idle", onHome }: { current: "/" | "/si
         )}
       </div>
       <ModelSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <MaterialsSheet open={materialsOpen} onClose={() => setMaterialsOpen(false)} />
     </header>
   );
 }
