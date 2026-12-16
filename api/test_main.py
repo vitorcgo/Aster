@@ -3,6 +3,7 @@ import json
 import os
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
@@ -1030,3 +1031,135 @@ class VisitorSafetyNetTest(unittest.TestCase):
             only = visitor.VisitorAI(keys={"nvidia": "nvapi-visitante-1234567890"}, chain=[{"provider": "nvidia", "model": "minimax"}])
             with visitor.use(only):
                 self.assertEqual([(spec.provider, spec.model) for spec in configured_chain()], [("nvidia", "minimax")])
+
+
+def make_pptx(slides: list[tuple[str, list[str]]]) -> bytes:
+    """Um .pptx mínimo, montado à mão (os testes não dependem do python-pptx)."""
+    import io
+    import zipfile
+    from xml.sax.saxutils import escape
+    p = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+    rel_ns = 'xmlns="http://schemas.openxmlformats.org/package/2006/relationships"'
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        ids = "".join(f'<p:sldId id="{256 + n}" r:id="rId{n}"/>' for n in range(1, len(slides) + 1))
+        archive.writestr("ppt/presentation.xml", f'<p:presentation {p}><p:sldIdLst>{ids}</p:sldIdLst></p:presentation>')
+        rels = "".join(f'<Relationship Id="rId{n}" Type="slide" Target="slides/slide{n}.xml"/>' for n in range(1, len(slides) + 1))
+        archive.writestr("ppt/_rels/presentation.xml.rels", f'<Relationships {rel_ns}>{rels}</Relationships>')
+        for n, (title, lines) in enumerate(slides, start=1):
+            body = "".join(f"<a:p><a:r><a:t>{escape(line)}</a:t></a:r></a:p>" for line in lines)
+            archive.writestr(f"ppt/slides/slide{n}.xml", f'<p:sld {p}><p:cSld><p:spTree>'
+                             f'<p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>{escape(title)}</a:t></a:r></a:p></p:txBody></p:sp>'
+                             f'<p:sp><p:nvSpPr><p:nvPr/></p:nvSpPr><p:txBody>{body}</p:txBody></p:sp></p:spTree></p:cSld></p:sld>')
+    return buffer.getvalue()
+
+
+HISTORY_SLIDES = [
+    ("Revolução Francesa", ["Resumo para a prova de História sobre a Revolução Francesa de 1789."]),
+    ("Causas da Revolução", ["Crise fiscal da monarquia absolutista e endividamento do Estado francês.", "Desigualdade entre os três estados e privilégios do clero e da nobreza."]),
+    ("Queda da Bastilha", ["Em 14 de julho de 1789 a população de Paris tomou a Bastilha, símbolo do absolutismo."]),
+    ("Período do Terror", ["Robespierre e os jacobinos instauraram o Terror, com execuções em massa na guilhotina."]),
+]
+
+
+class UploadsTest(unittest.TestCase):
+    """O aluno envia PDF, PPTX ou DOCX: vira material citável só para ele, e pode servir de prova modelo."""
+
+    def setUp(self):
+        import tempfile
+        from api import uploads
+        self.folder = tempfile.TemporaryDirectory()
+        patcher = patch.object(uploads, "UPLOADS", Path(self.folder.name))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(self.folder.cleanup)
+        # sem LibreOffice nos testes: vale o conversor próprio, igual em qualquer máquina
+        office = patch("api.uploads.soffice_to_pdf", return_value=None)
+        office.start()
+        self.addCleanup(office.stop)
+        uploads.upload_limiter.reset()
+        self.client = TestClient(app, headers={"X-Aster-Upload": "1"})
+
+    def send(self, client, name, data, tipo="material"):
+        from urllib.parse import quote
+        return client.post(f"/api/uploads?tipo={tipo}", content=data, headers={"X-Arquivo-Nome": quote(name), "Content-Type": "application/octet-stream"})
+
+    def test_pptx_becomes_searchable_material_only_for_its_owner(self):
+        from api import uploads
+        response = self.send(self.client, "História - Revolução.pptx", make_pptx(HISTORY_SLIDES))
+        self.assertEqual(response.status_code, 201, response.text)
+        meta = response.json()["file"]
+        self.assertEqual((meta["format"], meta["pages"], meta["kind"]), ("PowerPoint", 4, "material"))
+        self.assertTrue(meta["id"].startswith("up-"))
+        self.assertIn(uploads.COOKIE, response.cookies)
+        listed = self.client.get("/api/materials").json()
+        self.assertIn(meta["id"], [doc["id"] for doc in listed])
+        page = self.client.get(f"/api/materials/{meta['id']}/pages/4").json()
+        self.assertEqual(page["heading"], "Período do Terror")
+        self.assertTrue(any("guilhotina" in passage["quote"] for passage in page["passages"]))
+        self.assertEqual(self.client.get(f"/api/materials/{meta['id']}/pdf").status_code, 200)
+        # a busca do agente acha o slide do aluno
+        space = response.cookies[uploads.COOKIE]
+        from api.library import search
+        with uploads.use_space(space):
+            hits = search("jacobinos Terror guilhotina")
+        self.assertEqual((hits[0].document_id, hits[0].page), (meta["id"], 4))
+        # outro navegador não vê nada disso
+        stranger = TestClient(app)
+        self.assertNotIn(meta["id"], [doc["id"] for doc in stranger.get("/api/materials").json()])
+        self.assertEqual(stranger.get(f"/api/materials/{meta['id']}/pdf").status_code, 404)
+        self.assertEqual(search("jacobinos Terror guilhotina"), [])
+        # apagar tira do acervo
+        self.assertEqual(self.client.delete(f"/api/uploads/{meta['id']}").status_code, 200)
+        self.assertNotIn(meta["id"], [doc["id"] for doc in self.client.get("/api/materials").json()])
+
+    def test_rejects_unsupported_scanned_and_cross_site_uploads(self):
+        import pymupdf
+        self.assertEqual(self.send(self.client, "notas.txt", b"texto").status_code, 422)
+        self.assertEqual(self.send(self.client, "antigo.ppt", b"\xd0\xcf").json()["detail"]["message"], "Formato antigo. Salve como .pptx ou .docx e envie de novo.")
+        scanned = pymupdf.open()
+        scanned.new_page()
+        response = self.send(self.client, "escaneado.pdf", scanned.tobytes())
+        self.assertEqual((response.status_code, response.json()["detail"]["code"]), (422, "no_text"))
+        self.assertEqual(self.send(TestClient(app), "a.pdf", b"%PDF").status_code, 403)
+
+    def test_simulado_uses_own_materials_and_exam_profile(self):
+        import random
+        from api import simulado, uploads
+        response = self.send(self.client, "historia.pptx", make_pptx(HISTORY_SLIDES))
+        document_id = response.json()["file"]["id"]
+        profile = simulado.ExamProfile(alternativas=4, temas=["Terror jacobinos"], formatos=[
+            simulado.ExamFormat(nome="Afirmações", regra="Três afirmações numeradas; as alternativas são combinações delas.", peso=1),
+            simulado.ExamFormat(nome="Direta", regra="Pergunta direta sobre um fato ou conceito do conteúdo.", peso=3)])
+        with uploads.use_space(response.cookies[uploads.COOKIE]):
+            items = simulado.plan(simulado.SimuladoRequest(scope="meus", count=4, perfil=profile), random.Random(3))
+            self.assertEqual({item["document_id"] for item in items}, {document_id})
+            self.assertEqual(sorted(item["label"] for item in items), ["Afirmações", "Direta", "Direta", "Direta"])
+            # o tema da prova modelo leva à página que trata dele
+            self.assertIn(4, next(item for item in items if item["topic"])["pages"])
+            self.assertIn("exatamente quatro alternativas", simulado.system_prompt(profile))
+            entry = {"numero": items[0]["n"], "enunciado": "Sobre a Revolução Francesa, considere o período em que os jacobinos governaram. O que é correto?",
+                     "alternativas": ["um", "dois", "três", "quatro"], "correta": "C", "comentarios": ["Errada.", "Errada.", "Correta.", "Errada."], "pagina": items[0]["pages"][0], "tema": "Terror"}
+            question = simulado.validate([entry], items, random.Random(1), 4)[0]
+            self.assertEqual(len(question["options"]), 4)
+            self.assertEqual(question["options"][question["answer"]], "três")
+
+    def test_exam_analysis_builds_profile_and_study_map(self):
+        from api import simulado, uploads
+        response = self.send(self.client, "historia.pptx", make_pptx(HISTORY_SLIDES))
+        with uploads.use_space(response.cookies[uploads.COOKIE]):
+            result = simulado.read_analysis({
+                "titulo": "Prova 1", "alternativas": 4, "permite_calculo": False,
+                "formatos": [{"nome": "Caso", "regra": "Descreve uma situação histórica e pergunta a causa.", "questoes": [1, 2]},
+                             {"nome": "Dissertativa", "regra": "Pergunta aberta para escrever.", "questoes": [3]}],
+                "temas": ["Queda da Bastilha"],
+                "questoes": [{"numero": 2, "resumo": "Por que os jacobinos usaram a guilhotina", "formato": "Caso", "tema": "Terror", "gabarito": "b"},
+                             {"numero": 1, "resumo": "Marco inicial da revolução", "formato": "Caso", "tema": "Queda da Bastilha"}],
+            })
+        self.assertEqual([item["nome"] for item in result["perfil"]["formatos"]], ["Caso"])
+        self.assertEqual(result["perfil"]["formatos"][0]["peso"], 2)
+        self.assertEqual([question["numero"] for question in result["questoes"]], [1, 2])
+        self.assertEqual(result["questoes"][1]["gabarito"], "B")
+        self.assertEqual(result["questoes"][1]["estudar"]["page"], 4)
+        self.assertEqual(result["temas"][0]["estudar"]["page"], 3)
+        simulado.ExamProfile(**result["perfil"])

@@ -54,11 +54,13 @@ class Library:
     by_id: dict[str, Evidence] = field(default_factory=dict)
     quote_terms: dict[str, frozenset[str]] = field(default_factory=dict)
     heading_terms: dict[str, frozenset[str]] = field(default_factory=dict)
+    # o que foi lido (ids, arquivos e versões): identifica o acervo de quem consulta, para os caches
+    key: tuple = ()
 
 
 # Algumas aulas foram exportadas com fontes que trocam ligaduras e acentos por
 # caracteres de outros alfabetos. Corrigimos antes de indexar e de exibir.
-GLYPH_FIXES = str.maketrans({"ő": "fi", "Ő": "Fi", "Ą": "fi", "ą": "fl", "Ÿ": "ê", "Ů": "—", "Ű": "–", "Ş": "“", "Ť": "”", "Ð": "—", "ł": "“", "ž": "”", "ś": "—"})
+GLYPH_FIXES = str.maketrans({"ﬁ": "fi", "ﬂ": "fl", "ő": "fi", "Ő": "Fi", "Ą": "fi", "ą": "fl", "Ÿ": "ê", "Ů": "—", "Ű": "–", "Ş": "“", "Ť": "”", "Ð": "—", "ł": "“", "ž": "”", "ś": "—"})
 
 
 def clean_pdf_text(value: str) -> str:
@@ -107,7 +109,8 @@ def terms(value: str) -> set[str]:
     return {ALIASES.get(term, term) for term in found}
 
 
-def material_paths() -> dict[str, Path]:
+def base_material_paths() -> dict[str, Path]:
+    """As aulas da disciplina (na raiz) e os PDFs de data/materials: valem para todo mundo."""
     paths: dict[str, Path] = {}
     numbered = [(int(match.group()), path) for path in ROOT.glob("Aula *.pdf") if (match := re.search(r"\d+", path.stem))]
     for number, path in sorted(numbered):
@@ -119,6 +122,26 @@ def material_paths() -> dict[str, Path]:
     return paths
 
 
+def material_paths() -> dict[str, Path]:
+    """O acervo de quem está consultando: as aulas e os materiais que esse aluno enviou (ids com "up-")."""
+    from api import uploads  # importa aqui: uploads não depende da biblioteca
+
+    paths = base_material_paths()
+    paths.update({document_id: path for document_id, (path, _title) in uploads.material_files().items()})
+    return paths
+
+
+def material_titles() -> dict[str, str]:
+    """Nome que o aluno deu aos arquivos dele (o PDF guardado tem um nome técnico)."""
+    from api import uploads
+
+    return {document_id: title for document_id, (_path, title) in uploads.material_files().items()}
+
+
+def is_upload(document_id: str) -> bool:
+    return document_id.startswith("up-")
+
+
 def document_subject(document: pymupdf.Document) -> str:
     for block in document[0].get_text("blocks", sort=True):
         text = clean_pdf_text(block[4])
@@ -127,51 +150,82 @@ def document_subject(document: pymupdf.Document) -> str:
     return ""
 
 
-@lru_cache(maxsize=2)
-def _build_library(signature: tuple[tuple[str, str, int, int], ...]) -> Library:
+@dataclass(frozen=True)
+class _Document:
+    info: dict
+    passages: tuple[Evidence, ...]
+    pages: dict[tuple[str, int], PageText]
+    quote_terms: dict[str, frozenset[str]]
+    heading_terms: dict[str, frozenset[str]]
+
+
+@lru_cache(maxsize=64)
+def _read_document(document_id: str, path_text: str, title_override: str, _mtime: int, _size: int) -> _Document | None:
+    """Lê um PDF uma vez só (por versão do arquivo). As aulas ficam no cache e cada aluno soma só os arquivos dele."""
+    path = Path(path_text)
     passages: list[Evidence] = []
     pages: dict[tuple[str, int], PageText] = {}
-    documents: list[dict] = []
-    for document_id, path_text, _, _ in signature:
-        path = Path(path_text)
-        try:
-            with pymupdf.open(path) as document:
-                subject = document_subject(document)
-                title = f"{path.stem} · {subject}" if subject else path.stem
-                documents.append({"id": document_id, "title": path.stem, "subject": subject, "pages": document.page_count})
-                for page_number, page in enumerate(document, start=1):
-                    blocks = page.get_text("blocks", sort=True)
-                    heading = clean_pdf_text(blocks[0][4])[:120] if blocks else ""
-                    body = [clean_pdf_text(block[4]) for block in blocks if block[4] and "Prof. MSc." not in block[4]]
-                    pages[(document_id, page_number)] = PageText(document_id, page_number, heading, "\n".join(line for line in body if line))
-                    index = 0
-                    for block in blocks:
-                        raw = block[4]
-                        if not raw or "Prof. MSc." in raw:
-                            continue
-                        for paragraph in re.split(r"\n\s*•\s*", raw):
-                            content = clean_pdf_text(paragraph)
-                            for sentence in re.split(r"(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9])", content):
-                                sentence = sentence.strip()
-                                if len(sentence) < 40 or len(sentence) > 600:
-                                    continue
-                                passages.append(Evidence(f"{document_id}-p{page_number}-s{index}", document_id, title, page_number, sentence, heading))
-                                index += 1
-        except Exception as error:
-            print(f"[aster] não consegui ler {path.name}: {type(error).__name__}: {error}")
-            continue
-    return Library(
-        tuple(passages), pages, tuple(documents), {item.id: item for item in passages},
+    try:
+        with pymupdf.open(path) as document:
+            subject = document_subject(document)
+            name = title_override or path.stem
+            title = f"{name} · {subject}" if subject and subject != name else name
+            info = {"id": document_id, "title": name, "subject": subject, "pages": document.page_count, "upload": is_upload(document_id)}
+            for page_number, page in enumerate(document, start=1):
+                blocks = page.get_text("blocks", sort=True)
+                heading = clean_pdf_text(blocks[0][4])[:120] if blocks else ""
+                body = [clean_pdf_text(block[4]) for block in blocks if block[4] and "Prof. MSc." not in block[4]]
+                pages[(document_id, page_number)] = PageText(document_id, page_number, heading, "\n".join(line for line in body if line))
+                index = 0
+                for block in blocks:
+                    raw = block[4]
+                    if not raw or "Prof. MSc." in raw:
+                        continue
+                    for paragraph in re.split(r"\n\s*•\s*", raw):
+                        content = clean_pdf_text(paragraph)
+                        for sentence in re.split(r"(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9])", content):
+                            sentence = sentence.strip()
+                            if len(sentence) < 40 or len(sentence) > 600:
+                                continue
+                            passages.append(Evidence(f"{document_id}-p{page_number}-s{index}", document_id, title, page_number, sentence, heading))
+                            index += 1
+    except Exception as error:
+        print(f"[aster] não consegui ler {path.name}: {type(error).__name__}: {error}")
+        return None
+    return _Document(
+        info, tuple(passages), pages,
         {item.id: frozenset(terms(item.quote)) for item in passages},
         {item.id: frozenset(terms(item.heading)) for item in passages},
     )
+
+
+@lru_cache(maxsize=16)
+def _build_library(signature: tuple[tuple, ...]) -> Library:
+    passages: list[Evidence] = []
+    pages: dict[tuple[str, int], PageText] = {}
+    documents: list[dict] = []
+    quote_terms: dict[str, frozenset[str]] = {}
+    heading_terms: dict[str, frozenset[str]] = {}
+    for entry in signature:
+        document_id, path_text, mtime, size = entry[:4]
+        title = entry[4] if len(entry) > 4 else ""
+        read = _read_document(document_id, path_text, title, mtime, size)
+        if read is None:
+            continue
+        documents.append(read.info)
+        passages += read.passages
+        pages.update(read.pages)
+        quote_terms.update(read.quote_terms)
+        heading_terms.update(read.heading_terms)
+    return Library(tuple(passages), pages, tuple(documents), {item.id: item for item in passages}, quote_terms, heading_terms, signature)
 
 
 _library_lock = threading.Lock()
 
 
 def library() -> Library:
-    signature = tuple((document_id, str(path), path.stat().st_mtime_ns, path.stat().st_size) for document_id, path in material_paths().items())
+    titles = material_titles()
+    signature = tuple((document_id, str(path), path.stat().st_mtime_ns, path.stat().st_size, titles.get(document_id, "")) for document_id, path in material_paths().items() if path.exists())
     with _library_lock:
         return _build_library(signature)
 

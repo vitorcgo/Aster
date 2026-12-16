@@ -197,7 +197,8 @@ def install(app: FastAPI) -> None:
     @app.middleware("http")
     async def body_limit(request: Request, call_next):
         size = request.headers.get("content-length")
-        if size and size.isdigit() and int(size) > MAX_BODY_BYTES:
+        # o envio de arquivos tem limite próprio (conferido na rota, enquanto o arquivo chega)
+        if size and size.isdigit() and int(size) > MAX_BODY_BYTES and request.url.path != "/api/uploads":
             return JSONResponse(error_body("payload_too_large", "A requisição passou de 64 KB."), status_code=413)
         response = await call_next(request)
         for name, value in SECURITY_HEADERS.items():

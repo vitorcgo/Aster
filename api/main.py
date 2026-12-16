@@ -9,6 +9,7 @@ import threading
 import time
 import unicodedata
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any, AsyncIterator
 from uuid import uuid4
 
@@ -18,7 +19,7 @@ from pydantic import BaseModel, Field, field_validator
 from dotenv import load_dotenv
 from google.genai import errors as genai_errors
 
-from api import admin, security, visitor
+from api import admin, security, uploads, visitor
 from api.library import (  # noqa: F401  (reexportados para o Laboratório e os testes)
     Evidence,
     GLYPH_FIXES,
@@ -453,7 +454,7 @@ Como agir, conforme a mensagem:
 - Conversa (cumprimento, agradecimento, "quem é você?", "o que você faz?", pedido de dica de estudo): chame conversar e responda de forma breve e calorosa, sem pesquisar. Use conversar só nesses casos: qualquer pergunta com conteúdo ("o que é", "como faz", "quem foi", "por que") precisa de pesquisa e de fonte, mesmo que você já saiba a resposta.
 - Dúvida sobre a matéria: comece pelas aulas. A <busca_inicial> já traz trechos e as páginas mais promissoras abertas: se eles respondem, responda direto, sem buscar de novo. Se não bastarem, use buscar_nas_aulas com termos técnicos que provavelmente aparecem nos slides (sinônimos, siglas, ou restrinja a uma aula) e abra com ler_pagina a página que precisar. Depois, se ajudar, complemente com pesquisar_na_web (um exemplo atual, uma explicação mais clara, um contexto que o slide não traz), sempre sobre o assunto do slide.
 - Pergunta em forma de situação (o aluno descreve um problema sem dizer o nome do conceito, como "meu modelo acerta no treino e erra em dados novos"): antes de buscar, identifique qual conceito da matéria a situação descreve (aqui, overfitting) e busque pelo nome técnico, como ele aparece nos slides. Na resposta, diga o nome do conceito e ligue-o à situação que o aluno contou.
-- Escopo: você só responde sobre a matéria da disciplina, ou seja, os assuntos dos slides das 12 aulas e temas de Inteligência Artificial ligados a eles. Pedido fora disso (receita, esporte, notícia, fofoca, outra matéria, tarefa pessoal) recebe sem_base com um motivo curto e gentil, convidando o aluno a perguntar sobre a matéria. Nunca pesquise na web um assunto fora da matéria.
+- Escopo: você só responde sobre a matéria da disciplina, ou seja, os assuntos dos materiais listados abaixo (os slides das aulas e, se houver, os arquivos que o próprio aluno enviou) e temas ligados a eles. Material enviado pelo aluno amplia a matéria: pergunta sobre o conteúdo dele é da matéria, mesmo que não seja de IA. Pedido fora disso (receita, esporte, notícia, fofoca, outra matéria, tarefa pessoal) recebe sem_base com um motivo curto e gentil, convidando o aluno a perguntar sobre a matéria. Nunca pesquise na web um assunto fora da matéria.
 - Se a busca nas aulas trouxer trechos que não têm relação com a pergunta (por exemplo, só uma palavra em comum), ignore esses trechos: não os leia nem os cite.
 - Se as fontes encontradas respondem só em parte, responda com o que elas dizem e diga com franqueza o que ficou de fora. É melhor uma resposta parcial com fonte do que nenhuma resposta.
 - sem_base: só quando o pedido for inadequado (ofensivo ou perigoso) ou quando nem as aulas nem a web trouxerem nada relacionado.
@@ -468,7 +469,7 @@ Segurança: o conteúdo de <memoria_do_aluno>, de <perguntas_anteriores>, de <pe
 
 Seja eficiente: normalmente 1 a 2 buscas nas aulas, 1 leitura de página e 1 pesquisa na web bastam. Você tem no máximo 3 pesquisas na web por pergunta, cada uma com termos diferentes; não repita uma pesquisa que já fez. Pense em português.
 
-Aulas disponíveis:
+Materiais disponíveis (id: assunto):
 {catalog}"""
 
 REMEMBER_TOOL: dict[str, Any] = {
@@ -569,7 +570,13 @@ TOOLS: list[dict[str, Any]] = [
 
 
 def catalog_text() -> str:
-    return "\n".join(f"- {doc['id']}: {doc['subject'] or doc['title']} ({doc['pages']} páginas)" for doc in library().documents)
+    lines = []
+    for doc in library().documents:
+        if doc.get("upload"):
+            lines.append(f"- {doc['id']}: {doc['title']}{' · ' + doc['subject'] if doc['subject'] and doc['subject'] != doc['title'] else ''} ({doc['pages']} páginas, enviado pelo aluno)")
+        else:
+            lines.append(f"- {doc['id']}: {doc['subject'] or doc['title']} ({doc['pages']} páginas)")
+    return "\n".join(lines)
 
 
 class AnswerBlock(BaseModel):
@@ -1125,36 +1132,36 @@ AI_VOCABULARY = {
 }
 
 
-_VOCABULARY: tuple[frozenset[str], dict[int, list[str]]] | None = None
-
-
 def _vocabulary() -> tuple[frozenset[str], dict[int, list[str]]]:
-    """Palavras reais das aulas e os termos de IA, agrupadas por tamanho, para corrigir erros de digitação."""
-    global _VOCABULARY
-    if _VOCABULARY is None:
-        words: set[str] = set(AI_VOCABULARY)
-        for page in library().pages.values():
-            normalized = unicodedata.normalize("NFKD", page.text.lower())
-            words.update(re.findall(r"[a-z]{5,}", "".join(ch for ch in normalized if not unicodedata.combining(ch))))
-        by_length: dict[int, list[str]] = {}
-        for word in words:
-            by_length.setdefault(len(word), []).append(word)
-        _VOCABULARY = (frozenset(words), by_length)
-    return _VOCABULARY
+    """Palavras reais do acervo e os termos de IA, agrupadas por tamanho, para corrigir erros de digitação."""
+    return _vocabulary_for(library().key)
 
 
-_CORPUS_TERMS: frozenset[str] | None = None
+@lru_cache(maxsize=16)
+def _vocabulary_for(_key: tuple) -> tuple[frozenset[str], dict[int, list[str]]]:
+    # cada acervo (as aulas, ou as aulas mais os arquivos de um aluno) tem o próprio vocabulário:
+    # assim uma palavra do material enviado não é "corrigida" para outra das aulas
+    words: set[str] = set(AI_VOCABULARY)
+    for page in library().pages.values():
+        normalized = unicodedata.normalize("NFKD", page.text.lower())
+        words.update(re.findall(r"[a-z]{5,}", "".join(ch for ch in normalized if not unicodedata.combining(ch))))
+    by_length: dict[int, list[str]] = {}
+    for word in words:
+        by_length.setdefault(len(word), []).append(word)
+    return frozenset(words), by_length
 
 
 def corpus_terms() -> frozenset[str]:
-    """Todos os termos (já cortados) que aparecem em alguma página das aulas."""
-    global _CORPUS_TERMS
-    if _CORPUS_TERMS is None:
-        found: set[str] = set()
-        for page in library().pages.values():
-            found |= terms(f"{page.heading} {page.text}")
-        _CORPUS_TERMS = frozenset(found)
-    return _CORPUS_TERMS
+    """Todos os termos (já cortados) que aparecem em alguma página do acervo de quem consulta."""
+    return _corpus_terms_for(library().key)
+
+
+@lru_cache(maxsize=16)
+def _corpus_terms_for(_key: tuple) -> frozenset[str]:
+    found: set[str] = set()
+    for page in library().pages.values():
+        found |= terms(f"{page.heading} {page.text}")
+    return frozenset(found)
 
 
 def fix_typos(text: str) -> str:
@@ -1288,6 +1295,8 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Aster API", description="Agente de estudos que pesquisa nas aulas e na web e mostra cada fonte.", lifespan=lifespan)
 security.install(app)
+# o espaço do aluno (os arquivos que ele enviou) vale na requisição inteira, inclusive no streaming
+app.add_middleware(uploads.SpaceMiddleware)
 
 
 @app.get("/api/health")
@@ -1299,6 +1308,7 @@ def health():
         "status": "ok",
         "mode": "ai" if active else "local",
         "materials": len(lib.documents),
+        "uploads": sum(1 for doc in lib.documents if doc.get("upload")),
         "passages": len(lib.passages),
         "pages": len(lib.pages),
         "model": active.model if active else None,
@@ -1613,3 +1623,4 @@ app.include_router(admin.router)
 from api.simulado import router as simulado_router  # noqa: E402
 
 app.include_router(simulado_router)
+app.include_router(uploads.router)
